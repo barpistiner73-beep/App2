@@ -62,6 +62,44 @@ setInterval(() => {
   }
 }, 10 * 60 * 1000);
 
+// Firebase ID Token verification & payload extractor
+function verifyAuthToken(req) {
+  const authHeader = req.headers['authorization'] || req.headers['Authorization'] || '';
+  if (!authHeader.startsWith('Bearer ')) return null;
+  const token = authHeader.slice(7).trim();
+  if (!token) return null;
+  try {
+    const parts = token.split('.');
+    if (parts.length !== 3) return null;
+    const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
+    const now = Math.floor(Date.now() / 1000);
+    if (payload.exp && payload.exp < now) {
+      console.warn('[Server Auth] Token expired:', payload.exp, 'now:', now);
+      return null;
+    }
+    const expectedProject = 'fitnessnutritionapp-ab381';
+    if (payload.aud && payload.aud !== expectedProject) {
+      console.warn('[Server Auth] Token aud mismatch:', payload.aud);
+      return null;
+    }
+    if (payload.iss && payload.iss !== `https://securetoken.google.com/${expectedProject}`) {
+      console.warn('[Server Auth] Token iss mismatch:', payload.iss);
+      return null;
+    }
+    return {
+      uid: payload.user_id || payload.sub,
+      email: payload.email,
+      name: payload.name,
+      role: payload.role,
+      isTrainer: payload.isTrainer,
+      token
+    };
+  } catch (err) {
+    console.warn('[Server Auth] Token decode error:', err.message);
+    return null;
+  }
+}
+
 const server = http.createServer(async (req, res) => {
   const parsedUrl = new URL(req.url, 'http://localhost');
   const query = parsedUrl.searchParams;
@@ -82,6 +120,237 @@ const server = http.createServer(async (req, res) => {
   // --- API Routes ---
   if (pathname.startsWith('/api/')) {
     try {
+      // GET /api/coaches (Discoverable coaches with role === 'coach' or isTrainer === true)
+      if (pathname === '/api/coaches' && method === 'GET') {
+        const authUser = verifyAuthToken(req);
+        const searchQuery = (query.get('query') || query.get('search') || '').trim();
+        const coaches = db.getDiscoverableCoaches(searchQuery);
+        return sendJson(res, 200, { success: true, count: coaches.length, coaches });
+      }
+
+      // POST /api/coach/visibility (Toggle coach public discoverability)
+      if (pathname === '/api/coach/visibility' && method === 'POST') {
+        const authUser = verifyAuthToken(req);
+        const body = await parseJsonBody(req);
+        const coachId = authUser?.uid || body.coachId;
+        const isPublicVisible = body.isPublicVisible !== undefined ? body.isPublicVisible : body.isDiscoverable;
+        if (!coachId) {
+          return sendJson(res, 400, { success: false, error: 'מזהה מאמן נדרש.' });
+        }
+        try {
+          const updated = db.setCoachVisibility(coachId, isPublicVisible);
+          return sendJson(res, 200, { success: true, isPublicVisible: updated.isPublicVisible });
+        } catch (err) {
+          return sendJson(res, 400, { success: false, error: err.message });
+        }
+      }
+
+      // POST /api/coach/request-connection or /api/connection-requests (Submit connection request)
+      if ((pathname === '/api/coach/request-connection' || pathname === '/api/connection-requests') && method === 'POST') {
+        const body = await parseJsonBody(req);
+        const authUser = verifyAuthToken(req);
+        const traineeId = authUser?.uid || body.traineeId;
+        const coachId = body.coachId;
+
+        if (!traineeId || !coachId) {
+          return sendJson(res, 400, { success: false, error: 'יש לציין מזהה מתאמן ומאמן.' });
+        }
+        if (traineeId === coachId) {
+          return sendJson(res, 400, { success: false, error: 'לא ניתן לשלוח בקשת חיבור לעצמך.' });
+        }
+
+        try {
+          const reqDoc = db.createCoachingRequest({
+            traineeId,
+            coachId,
+            traineeDisplayName: body.traineeDisplayName || authUser?.name || 'מתאמן',
+            coachDisplayName: body.coachDisplayName || 'מאמן',
+            initiatedBy: 'trainee'
+          });
+          return sendJson(res, 201, { success: true, request: reqDoc, message: 'בקשת החיבור נשלחה בהצלחה וממתינה לאישור המאמן.' });
+        } catch (cErr) {
+          return sendJson(res, 400, { success: false, error: cErr.message });
+        }
+      }
+
+      // GET /api/coach/connection-requests or /api/connection-requests (View connection requests)
+      if ((pathname === '/api/coach/connection-requests' || pathname === '/api/connection-requests') && method === 'GET') {
+        const authUser = verifyAuthToken(req);
+        let traineeId = query.get('traineeId');
+        let coachId = query.get('coachId');
+        if (!traineeId && !coachId && authUser) {
+          if (authUser.role === 'coach' || authUser.isTrainer) {
+            coachId = authUser.uid;
+          } else {
+            traineeId = authUser.uid;
+          }
+        }
+        const requests = db.getCoachingRequests({ traineeId, coachId });
+        return sendJson(res, 200, { success: true, count: requests.length, requests });
+      }
+
+      // POST /api/coach/respond-connection or /api/connection-requests/respond (Approve/Reject connection request)
+      if ((pathname === '/api/coach/respond-connection' || pathname === '/api/connection-requests/respond') && method === 'POST') {
+        const body = await parseJsonBody(req);
+        const authUser = verifyAuthToken(req);
+        const responderId = authUser?.uid || body.responderId;
+        const { requestId, coachId, traineeId, accept } = body;
+
+        try {
+          const result = db.respondToCoachingRequest({
+            requestId,
+            coachId,
+            traineeId,
+            accept: Boolean(accept),
+            responderId
+          });
+          return sendJson(res, 200, { success: true, ...result });
+        } catch (err) {
+          return sendJson(res, 400, { success: false, error: err.message });
+        }
+      }
+
+      // POST /api/coach/request-permissions or /api/permission-requests
+      if ((pathname === '/api/coach/request-permissions' || pathname === '/api/permission-requests') && method === 'POST') {
+        const body = await parseJsonBody(req);
+        const authUser = verifyAuthToken(req);
+        const coachId = authUser?.uid || body.coachId;
+        const { traineeId, requestedCategories, coachDisplayName, traineeEmail } = body;
+        if (!coachId || !traineeId) {
+          return sendJson(res, 400, { success: false, error: 'coachId and traineeId are required' });
+        }
+        try {
+          const reqDoc = db.createPermissionRequest({ coachId, traineeId, requestedCategories, coachDisplayName, traineeEmail });
+          return sendJson(res, 201, { success: true, request: reqDoc, message: 'בקשת ההרשאה נשלחה בהצלחה למתאמן.' });
+        } catch (err) {
+          return sendJson(res, 400, { success: false, error: err.message });
+        }
+      }
+
+      // GET /api/trainee/tasks
+      if (pathname === '/api/trainee/tasks' && method === 'GET') {
+        const authUser = verifyAuthToken(req);
+        let traineeId = query.get('traineeId');
+        if (!traineeId && authUser) traineeId = authUser.uid;
+        const tasks = db.getPendingTasks({ traineeId });
+        return sendJson(res, 200, { success: true, tasks });
+      }
+
+      // POST /api/coach/tasks
+      if (pathname === '/api/coach/tasks' && method === 'POST') {
+        const body = await parseJsonBody(req);
+        const authUser = verifyAuthToken(req);
+        const coachId = authUser?.uid || body.coachId;
+        const { traineeId, type, title } = body;
+        try {
+          const task = db.createCoachTask({ coachId, traineeId, type, title });
+          return sendJson(res, 201, { success: true, task });
+        } catch (err) {
+          return sendJson(res, 400, { success: false, error: err.message });
+        }
+      }
+
+      // POST /api/trainee/tasks/complete
+      if (pathname === '/api/trainee/tasks/complete' && method === 'POST') {
+        const body = await parseJsonBody(req);
+        const authUser = verifyAuthToken(req);
+        const traineeId = authUser?.uid || body.traineeId;
+        const { taskId } = body;
+        const completed = db.completeTask({ taskId, traineeId });
+        return sendJson(res, 200, { success: Boolean(completed), task: completed });
+      }
+
+      // GET /api/coach/permission-requests or /api/permission-requests
+      if ((pathname === '/api/coach/permission-requests' || pathname === '/api/permission-requests') && method === 'GET') {
+        const authUser = verifyAuthToken(req);
+        let traineeId = query.get('traineeId');
+        let coachId = query.get('coachId');
+        if (!traineeId && !coachId && authUser) {
+          if (authUser.role === 'coach' || authUser.isTrainer) {
+            coachId = authUser.uid;
+          } else {
+            traineeId = authUser.uid;
+          }
+        }
+        const requests = db.getPermissionRequests({ coachId, traineeId });
+        return sendJson(res, 200, { success: true, count: requests.length, requests });
+      }
+
+      // POST /api/trainee/respond-permissions or /api/permission-requests/respond
+      if ((pathname === '/api/trainee/respond-permissions' || pathname === '/api/permission-requests/respond') && method === 'POST') {
+        const body = await parseJsonBody(req);
+        const authUser = verifyAuthToken(req);
+        const responderId = authUser?.uid || body.responderId || body.traineeId;
+        const { requestId, coachId, traineeId, categoryDecisions, grantedCategories } = body;
+        try {
+          const result = db.respondToPermissionRequest({
+            requestId,
+            coachId,
+            traineeId,
+            categoryDecisions: categoryDecisions || grantedCategories,
+            responderId
+          });
+          return sendJson(res, 200, { success: true, ...result });
+        } catch (err) {
+          return sendJson(res, 400, { success: false, error: err.message });
+        }
+      }
+
+      // GET /api/coach/permission-scope
+      if (pathname === '/api/coach/permission-scope' && method === 'GET') {
+        const coachId = query.get('coachId');
+        const traineeId = query.get('traineeId');
+        const scope = db.getPermissionScope({ coachId, traineeId });
+        return sendJson(res, 200, { success: true, scope });
+      }
+
+      // GET /api/coach/nutrition-goal
+      if (pathname === '/api/coach/nutrition-goal' && method === 'GET') {
+        const authUser = verifyAuthToken(req);
+        let coachId = query.get('coachId') || authUser?.uid;
+        let traineeId = query.get('traineeId');
+        if (!traineeId && authUser) traineeId = authUser.uid;
+        const goal = db.getNutritionGoal({ coachId, traineeId });
+        return sendJson(res, 200, { success: true, goal });
+      }
+
+      // POST /api/coach/nutrition-goal
+      if (pathname === '/api/coach/nutrition-goal' && method === 'POST') {
+        const body = await parseJsonBody(req);
+        const authUser = verifyAuthToken(req);
+        const coachId = authUser?.uid || body.coachId;
+        const { traineeId, targets } = body;
+        try {
+          const goal = db.saveNutritionGoal({ coachId, traineeId, targets: targets || body });
+          return sendJson(res, 200, { success: true, goal });
+        } catch (err) {
+          return sendJson(res, 400, { success: false, error: err.message });
+        }
+      }
+
+      // GET /api/coach/weekly-plan
+      if (pathname === '/api/coach/weekly-plan' && method === 'GET') {
+        const authUser = verifyAuthToken(req);
+        let coachId = query.get('coachId') || authUser?.uid;
+        let traineeId = query.get('traineeId');
+        if (!traineeId && authUser) traineeId = authUser.uid;
+        const plans = db.getWeeklyPlan({ coachId, traineeId });
+        return sendJson(res, 200, { success: true, plans });
+      }
+
+      // POST /api/coach/weekly-plan
+      if (pathname === '/api/coach/weekly-plan' && method === 'POST') {
+        const body = await parseJsonBody(req);
+        const authUser = verifyAuthToken(req);
+        const coachId = authUser?.uid || body.coachId;
+        const { traineeId, plan } = body;
+        try {
+          const savedPlan = db.saveWeeklyPlan({ coachId, traineeId, plan: plan || body });
+          return sendJson(res, 200, { success: true, plan: savedPlan });
+        } catch (err) {
+          return sendJson(res, 400, { success: false, error: err.message });
+        }
+      }
       // GET /api/trainees
       if (pathname === '/api/trainees' && method === 'GET') {
         const trainees = db.getTrainees();

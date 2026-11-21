@@ -289,10 +289,10 @@
       "id": "Ul94KMOyMcWzOuXU9PGfgqPh7CJ2_2026-10-25",
       "traineeId": "Ul94KMOyMcWzOuXU9PGfgqPh7CJ2",
       "date": "2026-10-25",
-      "status": "draft",
+      "status": "auto_closed",
       "createdAt": "2026-10-25T00:08:19.751Z",
-      "updatedAt": "2026-10-25T00:08:35.660Z",
-      "finalizedAt": null,
+      "updatedAt": "2026-10-25T22:03:36.047Z",
+      "finalizedAt": "2026-10-25T23:59:59.000Z",
       "metrics": {
         "morningWeightKg": null,
         "sleepHours": 7.5,
@@ -331,7 +331,8 @@
         ]
       },
       "workouts": [],
-      "coachFeedback": null
+      "coachFeedback": null,
+      "autoClosedNote": "הדוח נסגר אוטומטית בחצות בסוף היום ונשמר במסד הנתונים."
     }
   ]
 }

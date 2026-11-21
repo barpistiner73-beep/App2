@@ -1,6 +1,7 @@
 {
   "traineeId": "client_1",
   "name": "דניאל כהן",
+  "email": "",
   "avatar": "דכ",
   "profile": {
     "age": 28,
@@ -20,10 +21,10 @@
     "focus": "מתאמן לקראת חיטוב ועלייה במסת שריר נקייה"
   },
   "activityMetrics": {
-    "totalReportsLogged": 51,
-    "totalWorkoutsCompleted": 33,
-    "latestCheckInDate": "2026-10-25",
-    "latestCheckInStatus": "draft"
+    "totalReportsLogged": 54,
+    "totalWorkoutsCompleted": 34,
+    "latestCheckInDate": "2026-11-20",
+    "latestCheckInStatus": "auto_closed"
   },
-  "updatedAt": "2026-10-25T01:40:19.897Z"
+  "updatedAt": "2026-11-20T22:00:17.004Z"
 }

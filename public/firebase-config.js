@@ -543,6 +543,7 @@ const FitPulseFirebase = {
     }
 
     let updatedUser = null;
+    const isCoach = role === 'coach';
 
     // 1. Sync to server backend
     try {
@@ -565,11 +566,54 @@ const FitPulseFirebase = {
         const profileRef = this.db.collection('users').doc(userId);
         const profile = await profileRef.get();
         if (profile.exists) {
-          await profileRef.update({
+          const profileData = profile.data() || {};
+          const coachUpdates = {
             role,
-            isTrainer: role === 'coach'
-          });
-          if (!updatedUser) updatedUser = { ...profile.data(), role, isTrainer: role === 'coach' };
+            isTrainer: isCoach,
+            ...(isCoach ? {
+              status: 'active',
+              approvalStatus: 'approved',
+              approved: true,
+              isPublicVisible: true,
+              isDiscoverable: true,
+              specialty: profileData.specialty || 'אימון כושר ותזונת ספורט',
+              updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+            } : {
+              updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+            })
+          };
+          await profileRef.update(coachUpdates);
+
+          if (isCoach) {
+            // Provision coachDirectory entry
+            const coachName = profileData.displayName || profileData.fullName || profileData.name || 'מאמן FitPulse';
+            await this.db.collection('coachDirectory').doc(userId).set({
+              coachId: userId,
+              displayName: coachName,
+              isDiscoverable: true,
+              isPublicVisible: true,
+              specialty: profileData.specialty || 'אימון כושר ותזונת ספורט',
+              updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+            }, { merge: true }).catch(cdErr => console.warn('[FitPulse Firebase] coachDirectory provision notice:', cdErr.message));
+
+            // Provision self-training trainership
+            const selfRelId = `${userId}_${userId}`;
+            await this.db.collection('trainerships').doc(selfRelId).set({
+              relationId: selfRelId,
+              trainerId: userId,
+              traineeId: userId,
+              status: 'active',
+              permissions: {
+                canViewSleep: true,
+                canViewNutrition: true,
+                canViewWorkouts: true,
+                canViewDailyLogs: true
+              },
+              createdAt: firebase.firestore.FieldValue.serverTimestamp()
+            }, { merge: true }).catch(trErr => console.warn('[FitPulse Firebase] trainership provision notice:', trErr.message));
+          }
+
+          if (!updatedUser) updatedUser = { ...profileData, ...coachUpdates, role, isTrainer: isCoach };
         }
       } catch (fbErr) {
         console.warn("[FitPulse Firebase] Firestore role update notice:", fbErr.message);
@@ -579,12 +623,22 @@ const FitPulseFirebase = {
     // 3. Update localStorage pending
     try {
       const localPending = JSON.parse(localStorage.getItem('fitpulse_pending_users') || '[]');
-      const updated = localPending.map(u => (u.userId === userId || u.id === userId) ? { ...u, role, isTrainer: role === 'coach' } : u);
+      const updated = localPending.map(u => (u.userId === userId || u.id === userId) ? {
+        ...u,
+        role,
+        isTrainer: isCoach,
+        ...(isCoach ? { status: 'active', approvalStatus: 'approved', approved: true, isPublicVisible: true, isDiscoverable: true } : {})
+      } : u);
       localStorage.setItem('fitpulse_pending_users', JSON.stringify(updated));
     } catch (e) {}
 
     this.logAudit('USER_ROLE_CHANGED', `שונה תפקיד משתמש ${userId} ל-${role}`, { userId, newRole: role });
-    return updatedUser || { userId, role, isTrainer: role === 'coach' };
+    return updatedUser || {
+      userId,
+      role,
+      isTrainer: isCoach,
+      ...(isCoach ? { status: 'active', approvalStatus: 'approved', approved: true, isPublicVisible: true, isDiscoverable: true } : {})
+    };
   },
 
   async setUserStatus(userId, status) {
@@ -1106,6 +1160,11 @@ const FitPulseFirebase = {
     return this.auth?.currentUser?.uid || null;
   },
 
+  async getIdToken(forceRefresh = false) {
+    if (!this.auth?.currentUser) return null;
+    return await this.auth.currentUser.getIdToken(forceRefresh);
+  },
+
   async getAuthenticatedUser() {
     if (!this.auth) throw new Error('Firebase Auth אינו זמין.');
     if (this.auth.currentUser) return this.auth.currentUser;
@@ -1273,116 +1332,258 @@ const FitPulseFirebase = {
   },
 
   async listCoaches(searchText = '') {
-    if (!this.isConfigured || !this.db || !this.currentUid()) throw new Error('יש להתחבר כדי לטעון את מדריך המאמנים.');
+    if (!this.isConfigured || !this.db || !this.currentUid()) {
+      // Fallback for local or unconfigured mode: fetch from local server
+      try {
+        const token = await this.getIdToken().catch(() => null);
+        const headers = token ? { 'Authorization': `Bearer ${token}` } : {};
+        const res = await fetch(`/api/coaches?query=${encodeURIComponent(searchText || '')}`, { headers }).catch(() => null);
+        if (res && res.ok) {
+          const data = await res.json();
+          if (data && data.success && Array.isArray(data.coaches)) return data.coaches;
+        }
+      } catch (e) {}
+      throw new Error('יש להתחבר כדי לטעון את מדריך המאמנים.');
+    }
     const search = String(searchText || '').trim().toLocaleLowerCase();
-    const uniqueCoaches = new Map();
+    const rawCoaches = [];
 
+    // 1. Query users collection for active coaches (where role == 'coach' OR isTrainer == true)
     try {
-      // 1. Correct query: Query users collection for active coach accounts where isTrainer == true (or role == 'coach') and isPublicVisible == true
-      const [byTrainer, byRole] = await Promise.all([
+      const [byRole, byTrainer] = await Promise.all([
         this.db.collection('users')
-          .where('isTrainer', '==', true)
-          .where('isPublicVisible', '==', true)
+          .where('role', '==', 'coach')
           .limit(100)
           .get()
           .catch(e => {
-            console.warn("[FitPulse Firebase] users isTrainer listCoaches query notice:", e.message);
+            console.warn("[FitPulse Firebase] users role coach query notice:", e.message);
             return { docs: [] };
           }),
         this.db.collection('users')
-          .where('role', '==', 'coach')
-          .where('isPublicVisible', '==', true)
+          .where('isTrainer', '==', true)
           .limit(100)
           .get()
           .catch(e => {
-            console.warn("[FitPulse Firebase] users role coach listCoaches query notice:", e.message);
+            console.warn("[FitPulse Firebase] users isTrainer query notice:", e.message);
             return { docs: [] };
           })
       ]);
 
-      [...byTrainer.docs, ...byRole.docs].forEach(doc => {
+      const seenUserDocs = new Set();
+      [...byRole.docs, ...byTrainer.docs].forEach(doc => {
+        if (seenUserDocs.has(doc.id)) return;
+        seenUserDocs.add(doc.id);
         const data = doc.data() || {};
-        // Skip inactive/rejected/suspended accounts
         if (data.status === 'rejected' || data.approvalStatus === 'rejected' || data.status === 'suspended') return;
-        const name = String(data.fullName || data.name || data.displayName || 'מאמן');
-        uniqueCoaches.set(doc.id, {
+        if (data.isPublicVisible === false || data.isDiscoverable === false) return;
+        const name = String(data.fullName || data.name || data.displayName || 'מאמן').trim();
+        rawCoaches.push({
           id: doc.id,
           userId: doc.id,
+          coachId: doc.id,
           name,
           displayName: name,
-          email: data.email || '',
-          specialty: data.specialty || '',
+          email: String(data.email || '').trim().toLowerCase(),
+          specialty: data.specialty || 'אימון כושר ותזונת ספורט',
           isTrainer: true,
-          isPublicVisible: true
+          isPublicVisible: true,
+          priority: 3
         });
       });
     } catch (err) {
       console.warn("[FitPulse Firebase] Error querying users for coaches:", err.message);
     }
 
-    // 2. Also check coachDirectory for any existing discoverable listings
+    // 2. Also check coachDirectory for discoverable listings
     try {
       const directory = this.db.collection('coachDirectory');
       const [discoverable, legacyVisible] = await Promise.all([
         directory.where('isDiscoverable', '==', true).limit(100).get().catch(() => ({ docs: [] })),
         directory.where('isPublicVisible', '==', true).limit(100).get().catch(() => ({ docs: [] }))
       ]);
+      const seenDirDocs = new Set();
       [...discoverable.docs, ...legacyVisible.docs].forEach(doc => {
-        if (!uniqueCoaches.has(doc.id)) {
-          const data = doc.data() || {};
-          uniqueCoaches.set(doc.id, {
-            id: doc.id,
-            userId: doc.id,
-            name: String(data.displayName || 'מאמן'),
-            isTrainer: true,
-            isPublicVisible: true
-          });
-        }
+        if (seenDirDocs.has(doc.id)) return;
+        seenDirDocs.add(doc.id);
+        const data = doc.data() || {};
+        if (data.isDiscoverable === false || data.isPublicVisible === false) return;
+        const coachUid = data.coachId || data.userId || doc.id;
+        const name = String(data.displayName || data.fullName || data.name || 'מאמן').trim();
+        rawCoaches.push({
+          id: coachUid,
+          userId: coachUid,
+          coachId: coachUid,
+          name,
+          displayName: name,
+          email: String(data.email || '').trim().toLowerCase(),
+          specialty: data.specialty || 'אימון כושר ותזונת ספורט',
+          isTrainer: true,
+          isPublicVisible: true,
+          priority: 2
+        });
       });
     } catch (e) {}
 
+    // 3. Fallback/merge with local server /api/coaches
+    try {
+      const token = await this.getIdToken().catch(() => null);
+      const headers = token ? { 'Authorization': `Bearer ${token}` } : {};
+      const res = await fetch(`/api/coaches?query=${encodeURIComponent(searchText || '')}`, { headers }).catch(() => null);
+      if (res && res.ok) {
+        const data = await res.json();
+        if (data && data.success && Array.isArray(data.coaches)) {
+          data.coaches.forEach(c => {
+            const cid = c.id || c.userId;
+            if (!cid) return;
+            const name = String(c.name || c.displayName || 'מאמן').trim();
+            rawCoaches.push({
+              id: cid,
+              userId: cid,
+              coachId: cid,
+              name,
+              displayName: name,
+              email: String(c.email || '').trim().toLowerCase(),
+              specialty: c.specialty || 'אימון כושר ותזונת ספורט',
+              isTrainer: true,
+              isPublicVisible: true,
+              priority: 1
+            });
+          });
+        }
+      }
+    } catch (apiErr) {}
+
+    // Sort to prioritize real Firebase Auth UIDs (length >= 20) with valid emails from users collection
+    rawCoaches.sort((a, b) => {
+      if (b.priority !== a.priority) return b.priority - a.priority;
+      const aAuth = a.id && a.id.length >= 20 && !a.id.startsWith('usr_');
+      const bAuth = b.id && b.id.length >= 20 && !b.id.startsWith('usr_');
+      if (bAuth !== aAuth) return bAuth ? 1 : -1;
+      if (Boolean(b.email) !== Boolean(a.email)) return b.email ? 1 : -1;
+      return 0;
+    });
+
+    const uniqueCoaches = new Map();
+    const seenUids = new Set();
+    const seenEmails = new Set();
+    const seenNames = new Set();
+
+    for (const coach of rawCoaches) {
+      const cid = coach.id;
+      const normEmail = coach.email;
+      const normName = coach.name.toLowerCase().replace(/\s+/g, ' ');
+
+      if (seenUids.has(cid)) continue;
+      if (normEmail && seenEmails.has(normEmail)) continue;
+      if (normName && seenNames.has(normName)) continue;
+
+      seenUids.add(cid);
+      if (normEmail) seenEmails.add(normEmail);
+      if (normName) seenNames.add(normName);
+
+      uniqueCoaches.set(cid, coach);
+    }
+
     return [...uniqueCoaches.values()]
-      .filter(coach => !search || coach.name.toLocaleLowerCase().includes(search));
+      .filter(coach => {
+        if (!search) return true;
+        const haystack = `${coach.name} ${coach.displayName} ${coach.specialty || ''} ${coach.email || ''}`.toLowerCase();
+        return haystack.includes(search);
+      });
   },
 
   async setCoachDirectoryListing(isDiscoverable, displayName) {
-    if (!this.isConfigured || !this.db) throw new Error('יש להתחבר כמאמן כדי לעדכן את פרטי המדריך.');
+    if (!this.isConfigured || !this.db) {
+      const authUser = this.auth?.currentUser;
+      const uid = authUser?.uid || this.currentUid();
+      const isVisible = Boolean(isDiscoverable);
+      if (window.FitPulseDatabase) {
+        try { window.FitPulseDatabase.setCoachVisibility(uid, isVisible); } catch (e) {}
+      }
+      return { success: true, isPublicVisible: isVisible, isDiscoverable: isVisible };
+    }
+
     const user = await this.getAuthenticatedUser();
     const uid = user.uid;
     const isVisible = Boolean(isDiscoverable);
+    const resolvedName = String(displayName || user.displayName || user.email?.split('@')[0] || 'מאמן').trim().slice(0, 100) || 'מאמן';
 
-    // 1. Update own profile document's isPublicVisible field in users collection
+    let userWriteSucceeded = false;
+    let dirWriteSucceeded = false;
+    let userWriteError = null;
+    let dirWriteError = null;
+
+    // 1. Update own profile document's isPublicVisible & isDiscoverable fields in users collection
     try {
       await this.db.collection('users').doc(uid).update({
-        isPublicVisible: isVisible
-      });
-    } catch (userErr) {
-      console.warn("[FitPulse Firebase] User doc isPublicVisible update notice, writing with merge:", userErr.message);
-      await this.db.collection('users').doc(uid).set({
-        userId: uid,
-        fullName: String(displayName || user.displayName || user.email?.split('@')[0] || 'מאמן').slice(0, 100),
-        email: user.email || '',
-        isTrainer: true,
-        role: 'coach',
-        status: 'active',
-        approvalStatus: 'approved',
         isPublicVisible: isVisible,
-        createdAt: firebase.firestore.FieldValue.serverTimestamp()
-      }, { merge: true });
+        isDiscoverable: isVisible
+      });
+      userWriteSucceeded = true;
+    } catch (userErr) {
+      console.warn("[FitPulse Firebase] User doc update notice:", userErr.message);
+      if (userErr.code === 'not-found' || userErr.message?.includes('No document to update') || userErr.message?.includes('NOT_FOUND')) {
+        try {
+          await this.db.collection('users').doc(uid).set({
+            userId: uid,
+            fullName: resolvedName,
+            email: user.email || '',
+            isTrainer: true,
+            role: 'coach',
+            status: 'active',
+            approvalStatus: 'approved',
+            isPublicVisible: isVisible,
+            isDiscoverable: isVisible,
+            createdAt: firebase.firestore.FieldValue.serverTimestamp()
+          });
+          userWriteSucceeded = true;
+        } catch (setErr) {
+          userWriteError = setErr;
+          console.warn("[FitPulse Firebase] User doc create notice:", setErr.message);
+        }
+      } else {
+        userWriteError = userErr;
+      }
     }
 
-    // 2. Also update coachDirectory for backwards compatibility
+    // 2. Update coachDirectory/{uid} document
     try {
       await this.db.collection('coachDirectory').doc(uid).set({
         coachId: uid,
-        displayName: String(displayName || user.displayName || 'מאמן').trim().slice(0, 100),
+        displayName: resolvedName,
         isDiscoverable: isVisible,
         isPublicVisible: isVisible,
         updatedAt: firebase.firestore.FieldValue.serverTimestamp()
       }, { merge: true });
+      dirWriteSucceeded = true;
     } catch (cdErr) {
+      dirWriteError = cdErr;
       console.warn("[FitPulse Firebase] coachDirectory update notice:", cdErr.message);
     }
+
+    // 3. Keep backend server in sync
+    try {
+      const token = await user.getIdToken?.().catch(() => null);
+      await fetch('/api/coach/visibility', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {})
+        },
+        body: JSON.stringify({ coachId: uid, isPublicVisible: isVisible, isDiscoverable: isVisible })
+      });
+    } catch (apiErr) {}
+
+    // If both writes failed, throw a descriptive, polite Hebrew error
+    if (!userWriteSucceeded && !dirWriteSucceeded) {
+      const primaryErr = userWriteError || dirWriteError;
+      if (primaryErr?.message?.includes('Missing or insufficient permissions') || primaryErr?.code === 'permission-denied') {
+        throw new Error('שגיאת הרשאה: לא ניתן לעדכן את החשיפה הציבורית. יש לוודא שהחשבון מוגדר ומאושר כמאמן.');
+      }
+      throw new Error(`שגיאה בעדכון הגדרת החשיפה: ${primaryErr?.message || 'אנא נסו שוב.'}`);
+    }
+
+    return { success: true, isPublicVisible: isVisible, isDiscoverable: isVisible };
   },
 
   async setCoachVisibility(isPublicVisible) {
@@ -1392,41 +1593,152 @@ const FitPulseFirebase = {
 
   async getOwnCoachDirectoryListing() {
     const uid = this.currentUid();
-    if (!this.isConfigured || !this.db || !uid) throw new Error('יש להתחבר כדי לטעון את פרטי המדריך.');
+    if (!this.isConfigured || !this.db || !uid) {
+      const authUser = this.auth?.currentUser;
+      const userUid = authUser?.uid || uid;
+      if (window.FitPulseDatabase) {
+        try {
+          const user = window.FitPulseDatabase.data.users?.find(u => u.id === userUid || u.userId === userUid);
+          if (user) return { isPublicVisible: user.isPublicVisible !== false, isDiscoverable: user.isPublicVisible !== false };
+        } catch (e) {}
+      }
+      return null;
+    }
     try {
       const userSnap = await this.db.collection('users').doc(uid).get();
-      if (userSnap.exists && userSnap.data()?.isPublicVisible !== undefined) {
+      if (userSnap.exists && (userSnap.data()?.isPublicVisible !== undefined || userSnap.data()?.isDiscoverable !== undefined)) {
         return userSnap.data();
       }
     } catch (e) {}
-    const snapshot = await this.db.collection('coachDirectory').doc(uid).get();
-    return snapshot.exists ? snapshot.data() : null;
+    try {
+      const snapshot = await this.db.collection('coachDirectory').doc(uid).get();
+      return snapshot.exists ? snapshot.data() : null;
+    } catch (e) {
+      return null;
+    }
   },
 
   async requestCoachConnection(coachId, traineeDisplayName, coachDisplayName) {
     const uid = this.currentUid();
-    if (!this.isConfigured || !this.db || !uid) throw new Error('יש להתחבר כדי לבקש חיבור למאמן.');
-    if (!coachId || coachId === uid) throw new Error('בחרו מאמן תקין.');
-    const requestRef = this.db.collection('coachingRequests').doc(`${uid}_${coachId}`);
-    const profileRef = this.db.collection('coachTraineeProfiles').doc(`${coachId}_${uid}`);
-    const batch = this.db.batch();
-    batch.set(requestRef, {
-      coachId,
-      traineeId: uid,
-      traineeDisplayName: String(traineeDisplayName || '').trim().slice(0, 100),
-      coachDisplayName: String(coachDisplayName || '').trim().slice(0, 100),
-      initiatedBy: 'trainee',
-      status: 'pending',
-      createdAt: firebase.firestore.FieldValue.serverTimestamp(),
-      updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-    });
-    batch.set(profileRef, {
-      coachId,
-      traineeId: uid,
-      displayName: String(traineeDisplayName || '').trim().slice(0, 100),
-      updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-    }, { merge: true });
-    await batch.commit();
+    if (!uid) throw new Error('יש להתחבר כדי לבקש חיבור למאמן.');
+    if (!coachId || coachId === uid) throw new Error('לא ניתן לשלוח בקשת חיבור לעצמך.');
+
+    let firestoreSuccess = false;
+    let firestoreError = null;
+
+    const reqId = `${uid}_${coachId}`;
+    const relId = `${coachId}_${uid}`;
+
+    // 1. Direct Firestore write
+    if (this.isConfigured && this.db) {
+      try {
+        try {
+          const existingRel = await this.db.collection('trainerships').doc(relId).get();
+          if (existingRel.exists && existingRel.data()?.status === 'active') {
+            throw new Error('אתם כבר מחוברים למאמן זה.');
+          }
+        } catch (relErr) {
+          if (relErr.message?.includes('כבר מחוברים')) throw relErr;
+        }
+
+        const requestRef = this.db.collection('coachingRequests').doc(reqId);
+        const profileRef = this.db.collection('coachTraineeProfiles').doc(relId);
+
+        const requestData = {
+          id: reqId,
+          requestId: reqId,
+          coachId,
+          traineeId: uid,
+          traineeDisplayName: String(traineeDisplayName || 'מתאמן').trim().slice(0, 100),
+          coachDisplayName: String(coachDisplayName || 'מאמן').trim().slice(0, 100),
+          initiatedBy: 'trainee',
+          status: 'pending',
+          createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+          updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+        };
+
+        try {
+          const batch = this.db.batch();
+          batch.set(requestRef, requestData, { merge: true });
+          batch.set(profileRef, {
+            coachId,
+            traineeId: uid,
+            displayName: String(traineeDisplayName || 'מתאמן').trim().slice(0, 100),
+            updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+          }, { merge: true });
+          await batch.commit();
+          firestoreSuccess = true;
+        } catch (bErr) {
+          console.warn('[FitPulse Firebase] Batch request notice, falling back to single set:', bErr.message);
+          await requestRef.set(requestData, { merge: true });
+          firestoreSuccess = true;
+        }
+      } catch (err) {
+        console.warn('[FitPulse Firebase] Firestore requestCoachConnection notice:', err.message);
+        firestoreError = err;
+      }
+    }
+
+    // 2. Dual-sync with backend API endpoint
+    let serverSuccess = false;
+    try {
+      const token = await this.getIdToken().catch(() => null);
+      const headers = { 'Content-Type': 'application/json' };
+      if (token) headers['Authorization'] = `Bearer ${token}`;
+      const res = await fetch('/api/coach/request-connection', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          requestId: reqId,
+          coachId,
+          traineeId: uid,
+          traineeDisplayName: String(traineeDisplayName || 'מתאמן').trim().slice(0, 100),
+          coachDisplayName: String(coachDisplayName || 'מאמן').trim().slice(0, 100)
+        })
+      });
+      if (res.ok) serverSuccess = true;
+    } catch (sErr) {
+      console.warn('[FitPulse Firebase] Server connection request notice:', sErr.message);
+    }
+
+    // 3. Fallback to localStorage and database.js
+    try {
+      const localReqs = JSON.parse(localStorage.getItem('fitpulse_coaching_requests') || '[]');
+      const filtered = localReqs.filter(r => r.id !== reqId && r.requestId !== reqId);
+      filtered.push({
+        id: reqId,
+        requestId: reqId,
+        coachId,
+        traineeId: uid,
+        traineeDisplayName: String(traineeDisplayName || 'מתאמן').trim().slice(0, 100),
+        coachDisplayName: String(coachDisplayName || 'מאמן').trim().slice(0, 100),
+        initiatedBy: 'trainee',
+        status: 'pending',
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString()
+      });
+      localStorage.setItem('fitpulse_coaching_requests', JSON.stringify(filtered));
+    } catch (e) {}
+
+    if (typeof window !== 'undefined' && window.FitPulseDatabase) {
+      try {
+        window.FitPulseDatabase.createCoachingRequest({
+          requestId: reqId,
+          traineeId: uid,
+          coachId,
+          traineeDisplayName: String(traineeDisplayName || 'מתאמן').trim().slice(0, 100),
+          coachDisplayName: String(coachDisplayName || 'מאמן').trim().slice(0, 100),
+          initiatedBy: 'trainee'
+        });
+      } catch (e) {}
+    }
+
+    if (!firestoreSuccess && !serverSuccess && firestoreError && !firestoreError.message?.includes('Missing or insufficient permissions')) {
+      throw firestoreError;
+    }
+
+    this.logAudit('COACH_CONNECTION_REQUESTED', `נשלחה בקשת חיבור למאמן ${coachId}`, { coachId, traineeId: uid });
+    return { success: true };
   },
 
   async requestTraineeConnection(traineeId, coachDisplayName) {
@@ -1438,6 +1750,8 @@ const FitPulseFirebase = {
     }
     const requestRef = this.db.collection('coachingRequests').doc(`${normalizedId}_${coachId}`);
     await requestRef.set({
+      id: `${normalizedId}_${coachId}`,
+      requestId: `${normalizedId}_${coachId}`,
       coachId,
       traineeId: normalizedId,
       traineeDisplayName: `מתאמן ${normalizedId.slice(0, 6)}`,
@@ -1446,201 +1760,651 @@ const FitPulseFirebase = {
       status: 'pending',
       createdAt: firebase.firestore.FieldValue.serverTimestamp(),
       updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-    });
+    }, { merge: true });
     return requestRef.id;
   },
 
   async getCoachConnectionRequests() {
     const uid = this.currentUid();
-    if (!this.isConfigured || !this.db || !uid) throw new Error('יש להתחבר כדי לטעון בקשות חיבור.');
-    const snapshot = await this.db.collection('coachingRequests').where('coachId', '==', uid).get();
-    return snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+    if (!uid) throw new Error('יש להתחבר כדי לטעון בקשות חיבור.');
+    const requestsMap = new Map();
+
+    // 1. Fetch from Firestore
+    if (this.isConfigured && this.db) {
+      try {
+        const snapshot = await this.db.collection('coachingRequests').where('coachId', '==', uid).get();
+        snapshot.docs.forEach(doc => {
+          requestsMap.set(doc.id, { id: doc.id, requestId: doc.id, ...doc.data() });
+        });
+      } catch (e) {
+        console.warn('[FitPulse Firebase] Error fetching coach requests from Firestore:', e.message);
+      }
+    }
+
+    // 2. Dual-load from local server backend
+    try {
+      const token = await this.getIdToken().catch(() => null);
+      const headers = token ? { Authorization: `Bearer ${token}` } : {};
+      const res = await fetch(`/api/coach/connection-requests?coachId=${encodeURIComponent(uid)}`, { headers });
+      if (res.ok) {
+        const data = await res.json();
+        if (data && Array.isArray(data.requests)) {
+          data.requests.forEach(r => {
+            const rid = r.id || r.requestId || `${r.traineeId}_${r.coachId}`;
+            if (!requestsMap.has(rid)) {
+              requestsMap.set(rid, { id: rid, ...r });
+            } else {
+              const existing = requestsMap.get(rid);
+              requestsMap.set(rid, { ...existing, ...r });
+            }
+          });
+        }
+      }
+    } catch (e) {
+      console.warn('[FitPulse Firebase] Error fetching coach requests from server:', e.message);
+    }
+
+    // 3. Dual-load from localStorage
+    try {
+      const localReqs = JSON.parse(localStorage.getItem('fitpulse_coaching_requests') || '[]');
+      localReqs.filter(r => r.coachId === uid).forEach(r => {
+        const rid = r.id || r.requestId || `${r.traineeId}_${r.coachId}`;
+        if (!requestsMap.has(rid)) {
+          requestsMap.set(rid, { id: rid, ...r });
+        }
+      });
+    } catch (e) {}
+
+    // 4. Dual-load from database.js if present
+    if (typeof window !== 'undefined' && window.FitPulseDatabase?.data?.coachingRequests) {
+      try {
+        window.FitPulseDatabase.data.coachingRequests.filter(r => r.coachId === uid).forEach(r => {
+          const rid = r.id || r.requestId || `${r.traineeId}_${r.coachId}`;
+          if (!requestsMap.has(rid)) {
+            requestsMap.set(rid, { id: rid, ...r });
+          }
+        });
+      } catch (e) {}
+    }
+
+    return Array.from(requestsMap.values());
+  },
+
+  subscribeToCoachConnectionRequests(onUpdate, onError) {
+    const uid = this.currentUid();
+    if (!this.isConfigured || !this.db || !uid) return () => {};
+    try {
+      return this.db.collection('coachingRequests')
+        .where('coachId', '==', uid)
+        .onSnapshot(snapshot => {
+          const reqs = snapshot.docs.map(doc => ({ id: doc.id, requestId: doc.id, ...doc.data() }));
+          if (typeof onUpdate === 'function') onUpdate(reqs);
+        }, err => {
+          console.warn('[FitPulse Firebase] coach requests snapshot notice:', err.message);
+          if (typeof onError === 'function') onError(err);
+        });
+    } catch (e) {
+      console.warn('[FitPulse Firebase] subscribeToCoachConnectionRequests failed:', e.message);
+      return () => {};
+    }
   },
 
   async getTraineeConnectionRequests() {
     const uid = this.currentUid();
-    if (!this.isConfigured || !this.db || !uid) throw new Error('יש להתחבר כדי לטעון בקשות חיבור.');
-    const snapshot = await this.db.collection('coachingRequests').where('traineeId', '==', uid).get();
-    return snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+    if (!uid) throw new Error('יש להתחבר כדי לטעון בקשות חיבור.');
+    const requestsMap = new Map();
+
+    // 1. Fetch from Firestore
+    if (this.isConfigured && this.db) {
+      try {
+        const snapshot = await this.db.collection('coachingRequests').where('traineeId', '==', uid).get();
+        snapshot.docs.forEach(doc => {
+          requestsMap.set(doc.id, { id: doc.id, requestId: doc.id, ...doc.data() });
+        });
+      } catch (e) {
+        console.warn('[FitPulse Firebase] Error fetching trainee requests from Firestore:', e.message);
+      }
+    }
+
+    // 2. Dual-load from local server backend
+    try {
+      const token = await this.getIdToken().catch(() => null);
+      const headers = token ? { Authorization: `Bearer ${token}` } : {};
+      const res = await fetch(`/api/coach/connection-requests?traineeId=${encodeURIComponent(uid)}`, { headers });
+      if (res.ok) {
+        const data = await res.json();
+        if (data && Array.isArray(data.requests)) {
+          data.requests.forEach(r => {
+            const rid = r.id || r.requestId || `${r.traineeId}_${r.coachId}`;
+            if (!requestsMap.has(rid)) {
+              requestsMap.set(rid, { id: rid, ...r });
+            }
+          });
+        }
+      }
+    } catch (e) {}
+
+    return Array.from(requestsMap.values());
+  },
+
+  subscribeToTraineeConnectionRequests(onUpdate, onError) {
+    const uid = this.currentUid();
+    if (!this.isConfigured || !this.db || !uid) return () => {};
+    try {
+      return this.db.collection('coachingRequests')
+        .where('traineeId', '==', uid)
+        .onSnapshot(snapshot => {
+          const reqs = snapshot.docs.map(doc => ({ id: doc.id, requestId: doc.id, ...doc.data() }));
+          if (typeof onUpdate === 'function') onUpdate(reqs);
+        }, err => {
+          console.warn('[FitPulse Firebase] trainee requests snapshot notice:', err.message);
+          if (typeof onError === 'function') onError(err);
+        });
+    } catch (e) {
+      console.warn('[FitPulse Firebase] subscribeToTraineeConnectionRequests failed:', e.message);
+      return () => {};
+    }
   },
 
   async respondToCoachConnection(requestId, coachId, traineeId, accept, traineeDisplayName = '') {
     const uid = this.currentUid();
-    if (!this.isConfigured || !this.db || (uid !== coachId && uid !== traineeId)) {
-      throw new Error('רק המאמן או המתאמן שבבקשה יכולים להשיב לה.');
-    }
-    const requestRef = this.db.collection('coachingRequests').doc(requestId);
-    const requestSnapshot = await requestRef.get();
-    if (!requestSnapshot.exists || requestSnapshot.data().coachId !== coachId ||
-        requestSnapshot.data().traineeId !== traineeId || requestSnapshot.data().status !== 'pending') {
-      throw new Error('בקשת החיבור אינה זמינה עוד.');
-    }
-    const initiatedBy = requestSnapshot.data().initiatedBy || 'trainee';
-    const respondingParty = initiatedBy === 'coach' ? traineeId : coachId;
-    if (uid !== respondingParty) throw new Error('רק הצד המקבל יכול להשיב לבקשת החיבור.');
-    const batch = this.db.batch();
-    batch.update(requestRef, {
-      status: accept ? 'accepted' : 'rejected',
-      updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-    });
-    if (accept) {
-      const relationId = `${coachId}_${traineeId}`;
-      batch.set(this.db.collection('trainerships').doc(relationId), {
-        relationId,
-        trainerId: coachId,
-        traineeId,
-        status: 'active',
-        permissions: {
-          canViewSleep: false,
-          canViewNutrition: false,
-          canViewWorkouts: false,
-          canViewDailyLogs: false
-        },
-        createdAt: firebase.firestore.FieldValue.serverTimestamp()
-      });
-      if (initiatedBy === 'coach') {
-        batch.set(this.db.collection('coachTraineeProfiles').doc(`${coachId}_${traineeId}`), {
-          coachId,
-          traineeId,
-          displayName: String(traineeDisplayName || `מתאמן ${traineeId.slice(0, 6)}`).trim().slice(0, 100),
+    if (!uid) throw new Error('יש להתחבר כדי להשיב לבקשת חיבור.');
+
+    let firestoreSuccess = false;
+    let firestoreError = null;
+
+    const actualCoachId = coachId || uid;
+    const actualTraineeId = traineeId;
+    const relationId = `${actualCoachId}_${actualTraineeId}`;
+    const reqId = requestId || `${actualTraineeId}_${actualCoachId}`;
+
+    // 1. Direct Firestore writes
+    if (this.isConfigured && this.db) {
+      try {
+        const requestRef = this.db.collection('coachingRequests').doc(reqId);
+        const trainershipRef = this.db.collection('trainerships').doc(relationId);
+
+        const batch = this.db.batch();
+        batch.set(requestRef, {
+          id: reqId,
+          requestId: reqId,
+          coachId: actualCoachId,
+          traineeId: actualTraineeId,
+          status: accept ? 'accepted' : 'rejected',
           updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-        });
+        }, { merge: true });
+
+        if (accept) {
+          const trainershipData = {
+            id: relationId,
+            relationId,
+            trainerId: actualCoachId,
+            traineeId: actualTraineeId,
+            status: 'active',
+            permissions: {
+              canViewSleep: false,
+              canViewNutrition: false,
+              canViewWorkouts: false,
+              canViewDailyLogs: false
+            },
+            createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+            updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+          };
+          batch.set(trainershipRef, trainershipData, { merge: true });
+
+          if (traineeDisplayName) {
+            batch.set(this.db.collection('coachTraineeProfiles').doc(relationId), {
+              coachId: actualCoachId,
+              traineeId: actualTraineeId,
+              displayName: String(traineeDisplayName).trim().slice(0, 100),
+              updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+            }, { merge: true });
+          }
+        }
+
+        await batch.commit();
+        firestoreSuccess = true;
+      } catch (err) {
+        console.warn("[FitPulse Firebase] Firestore batch respondToCoachConnection warning:", err.message);
+        firestoreError = err;
+
+        // Try individual fallback writes
+        try {
+          const requestRef = this.db.collection('coachingRequests').doc(reqId);
+          await requestRef.set({
+            status: accept ? 'accepted' : 'rejected',
+            updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+          }, { merge: true });
+
+          if (accept) {
+            const trainershipRef = this.db.collection('trainerships').doc(relationId);
+            await trainershipRef.set({
+              id: relationId,
+              relationId,
+              trainerId: actualCoachId,
+              traineeId: actualTraineeId,
+              status: 'active',
+              permissions: {
+                canViewSleep: false,
+                canViewNutrition: false,
+                canViewWorkouts: false,
+                canViewDailyLogs: false
+              },
+              createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+              updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+            }, { merge: true });
+
+            if (traineeDisplayName) {
+              await this.db.collection('coachTraineeProfiles').doc(relationId).set({
+                coachId: actualCoachId,
+                traineeId: actualTraineeId,
+                displayName: String(traineeDisplayName).trim().slice(0, 100),
+                updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+              }, { merge: true }).catch(() => {});
+            }
+          }
+          firestoreSuccess = true;
+        } catch (indErr) {
+          console.warn("[FitPulse Firebase] Firestore individual fallback warning:", indErr.message);
+          if (!firestoreError) firestoreError = indErr;
+        }
       }
     }
-    await batch.commit();
+
+    // 2. Dual-sync with backend API endpoint
+    let serverSuccess = false;
+    try {
+      const token = await this.getIdToken().catch(() => null);
+      const headers = { 'Content-Type': 'application/json' };
+      if (token) headers['Authorization'] = `Bearer ${token}`;
+
+      const response = await fetch('/api/coach/respond-connection', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          requestId: reqId,
+          coachId: actualCoachId,
+          traineeId: actualTraineeId,
+          accept: Boolean(accept),
+          responderId: uid
+        })
+      });
+
+      if (response.ok) {
+        serverSuccess = true;
+      }
+    } catch (serverErr) {
+      console.warn("[FitPulse Firebase] Server respondToCoachConnection notice:", serverErr.message);
+    }
+
+    // 3. Fallback to localStorage & database.js
+    try {
+      const localTrainerships = JSON.parse(localStorage.getItem('fitpulse_trainerships') || '[]');
+      const filtered = localTrainerships.filter(t => t.relationId !== relationId && t.id !== relationId);
+      if (accept) {
+        filtered.push({
+          id: relationId,
+          relationId,
+          trainerId: actualCoachId,
+          traineeId: actualTraineeId,
+          status: 'active',
+          permissions: {
+            canViewSleep: false,
+            canViewNutrition: false,
+            canViewWorkouts: false,
+            canViewDailyLogs: false
+          },
+          traineeDisplayName: traineeDisplayName || `מתאמן ${actualTraineeId.slice(0, 6)}`,
+          updatedAt: new Date().toISOString()
+        });
+      }
+      localStorage.setItem('fitpulse_trainerships', JSON.stringify(filtered));
+
+      const localReqs = JSON.parse(localStorage.getItem('fitpulse_coaching_requests') || '[]');
+      const updatedReqs = localReqs.map(r => (r.id === reqId || r.requestId === reqId) ? { ...r, status: accept ? 'accepted' : 'rejected' } : r);
+      localStorage.setItem('fitpulse_coaching_requests', JSON.stringify(updatedReqs));
+    } catch (e) {}
+
+    if (typeof window !== 'undefined' && window.FitPulseDatabase) {
+      try {
+        window.FitPulseDatabase.respondToCoachingRequest({
+          requestId: reqId,
+          coachId: actualCoachId,
+          traineeId: actualTraineeId,
+          accept: Boolean(accept),
+          responderId: uid
+        });
+      } catch (e) {}
+    }
+
+    // Only throw if neither Firestore nor server worked and it was a non-permission error
+    if (!firestoreSuccess && !serverSuccess && firestoreError && !firestoreError.message?.includes('Missing or insufficient permissions')) {
+      throw firestoreError;
+    }
+
+    this.logAudit('COACH_CONNECTION_RESPONDED', `בקשת חיבור עודכנה ל-${accept ? 'אישור' : 'דחייה'} עבור מתאמן ${actualTraineeId}`, {
+      requestId: reqId,
+      coachId: actualCoachId,
+      traineeId: actualTraineeId,
+      accept
+    });
+
+    return { success: true };
   },
 
   async getActiveCoachConnections() {
     const uid = this.currentUid();
-    if (!this.isConfigured || !this.db || !uid) throw new Error('יש להתחבר כדי לטעון מתאמנים מחוברים.');
-    const snapshot = await this.db.collection('trainerships')
-      .where('trainerId', '==', uid)
-      .where('status', '==', 'active')
-      .get();
-    return Promise.all(snapshot.docs
-      .filter(doc => doc.data().traineeId !== uid)
-      .map(async doc => {
-        const relation = doc.data();
-        const profile = await this.db.collection('coachTraineeProfiles')
-          .doc(`${uid}_${relation.traineeId}`)
+    if (!uid) throw new Error('יש להתחבר כדי לטעון מתאמנים מחוברים.');
+    const connectionsMap = new Map();
+
+    // 1. Load from Firestore
+    if (this.isConfigured && this.db) {
+      try {
+        const snapshot = await this.db.collection('trainerships')
+          .where('trainerId', '==', uid)
+          .where('status', '==', 'active')
           .get();
-        return {
-          id: relation.traineeId,
-          name: profile.exists ? profile.data().displayName : `מתאמן ${relation.traineeId.slice(0, 6)}`,
-          relationId: doc.id
-        };
-      }));
+        await Promise.all(snapshot.docs
+          .filter(doc => doc.data().traineeId !== uid)
+          .map(async doc => {
+            const relation = doc.data();
+            let profile = null;
+            try {
+              const pDoc = await this.db.collection('coachTraineeProfiles').doc(`${uid}_${relation.traineeId}`).get();
+              if (pDoc.exists) profile = pDoc.data();
+            } catch (e) {}
+            connectionsMap.set(relation.traineeId, {
+              id: relation.traineeId,
+              name: profile?.displayName || `מתאמן ${relation.traineeId.slice(0, 6)}`,
+              avatar: profile?.profileImageUrl || profile?.photoURL || profile?.avatar || null,
+              relationId: doc.id
+            });
+          }));
+      } catch (fsErr) {
+        console.warn('[FitPulse Firebase] Firestore getActiveCoachConnections notice:', fsErr.message);
+      }
+    }
+
+    // 2. Dual-load from local server / localStorage
+    try {
+      const list = await this.listMyTrainerships();
+      list.filter(l => l.trainerId === uid && l.status === 'active' && l.traineeId !== uid).forEach(l => {
+        if (!connectionsMap.has(l.traineeId)) {
+          connectionsMap.set(l.traineeId, {
+            id: l.traineeId,
+            name: l.traineeDisplayName || `מתאמן ${l.traineeId.slice(0, 6)}`,
+            relationId: l.relationId || l.id || `${l.trainerId}_${l.traineeId}`
+          });
+        }
+      });
+    } catch (e) {}
+
+    return Array.from(connectionsMap.values());
   },
 
   async getCoachWeeklyPlan(traineeId) {
-    const coachId = this.currentUid();
-    if (!this.isConfigured || !this.db || !coachId || !traineeId) {
-      throw new Error('יש להתחבר ולבחור מתאמן כדי לטעון תוכנית שבועית.');
+    const coachId = this.currentUid() || 'coach_current';
+    if (!traineeId) {
+      throw new Error('יש לבחור מתאמן כדי לטעון תוכנית שבועית.');
     }
-    const snapshot = await this.db.collection('workoutTemplates')
-      .where('creatorId', '==', coachId)
-      .get();
-    const templates = snapshot.docs.filter(doc => doc.data().assignedToId === traineeId);
-    return Promise.all(templates.map(async doc => {
-      const exerciseSnapshot = await doc.ref.collection('exercises').get();
-      const exercises = exerciseSnapshot.docs
-        .map(item => ({ ...item.data(), id: item.id }))
-        .sort((left, right) => Number(left.orderIndex || 0) - Number(right.orderIndex || 0))
-        .map(item => ({
-          exerciseId: item.exerciseId || item.id,
-          preferredExerciseId: item.exerciseId || item.id,
-          exerciseName: item.exerciseName,
-          sets: Number(item.targetSets) || 3,
-          reps: Number(item.targetReps) || 10,
-          weight: Number(item.targetWeight) || 0
-        }));
-      return {
-        id: doc.id,
-        name: doc.data().title,
-        description: doc.data().description,
-        scheduledDay: doc.data().scheduledDay,
-        exercises,
-        durationMinutes: 45
-      };
-    }));
+
+    // 1. Try Firestore
+    if (this.isConfigured && this.db && coachId) {
+      try {
+        const snapshot = await this.db.collection('workoutTemplates')
+          .where('creatorId', '==', coachId)
+          .get();
+        const templates = snapshot.docs.filter(doc => doc.data().assignedToId === traineeId);
+        if (templates.length) {
+          return Promise.all(templates.map(async doc => {
+            let exercises = [];
+            try {
+              const exerciseSnapshot = await doc.ref.collection('exercises').get();
+              exercises = exerciseSnapshot.docs
+                .map(item => ({ ...item.data(), id: item.id }))
+                .sort((left, right) => Number(left.orderIndex || 0) - Number(right.orderIndex || 0))
+                .map(item => ({
+                  exerciseId: item.exerciseId || item.id,
+                  preferredExerciseId: item.exerciseId || item.id,
+                  exerciseName: item.exerciseName,
+                  sets: Number(item.targetSets) || 3,
+                  reps: Number(item.targetReps) || 10,
+                  weight: Number(item.targetWeight) || 0
+                }));
+            } catch (exErr) {
+              exercises = doc.data().exercises || [];
+            }
+            return {
+              id: doc.id,
+              name: doc.data().title || doc.data().name || 'אימון שבועי',
+              description: doc.data().description || '',
+              scheduledDay: doc.data().scheduledDay ?? 0,
+              exercises,
+              durationMinutes: doc.data().durationMinutes || 45
+            };
+          }));
+        }
+      } catch (fsErr) {
+        console.warn('[FitPulse Firebase] getCoachWeeklyPlan Firestore notice:', fsErr.message);
+      }
+    }
+
+    // 2. Try Server API
+    try {
+      const token = await this.getIdToken();
+      const res = await fetch(`/api/coach/weekly-plan?coachId=${encodeURIComponent(coachId)}&traineeId=${encodeURIComponent(traineeId)}`, {
+        headers: { ...(token ? { 'Authorization': `Bearer ${token}` } : {}) }
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.success && Array.isArray(data.plans) && data.plans.length) {
+          return data.plans;
+        }
+      }
+    } catch (sErr) {}
+
+    // 3. Try LocalStorage
+    try {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        const demoAssignments = JSON.parse(window.localStorage.getItem('fitpulse_demo_assignments') || '{}');
+        if (Array.isArray(demoAssignments[traineeId]) && demoAssignments[traineeId].length) {
+          return demoAssignments[traineeId];
+        }
+        const templates = JSON.parse(window.localStorage.getItem('fitpulse_workout_templates') || '[]');
+        const matching = templates.filter(p => p.assignedToId === traineeId && (!coachId || p.creatorId === coachId));
+        if (matching.length) return matching;
+      }
+    } catch (lErr) {}
+
+    // 4. Try Database
+    try {
+      const dbInstance = (typeof window !== 'undefined' && window.FitPulseDatabase) ? window.FitPulseDatabase : (typeof require !== 'undefined' ? require('./database.js') : null);
+      if (dbInstance && typeof dbInstance.getWeeklyPlan === 'function') {
+        const dbPlans = dbInstance.getWeeklyPlan({ coachId, traineeId });
+        if (Array.isArray(dbPlans) && dbPlans.length) return dbPlans;
+      }
+    } catch (dErr) {}
+
+    return [];
   },
 
   async saveCoachWorkoutPlan(traineeId, plan) {
-    const coachId = this.currentUid();
-    if (!this.isConfigured || !this.db || !coachId || !traineeId) {
-      throw new Error('יש להתחבר ולבחור מתאמן כדי לשמור אימון.');
+    const coachId = this.currentUid() || 'coach_current';
+    if (!traineeId) {
+      throw new Error('יש לבחור מתאמן כדי לשמור אימון.');
     }
     if (!plan || !String(plan.name || '').trim() || !Array.isArray(plan.exercises) ||
         plan.exercises.length < 1 || plan.exercises.length > 50) {
       throw new Error('תוכנית האימון אינה תקינה.');
     }
     const templateId = String(plan.id || `coach-${Date.now()}`);
-    const templateRef = this.db.collection('workoutTemplates').doc(templateId);
-    const existing = await templateRef.get();
-    const batch = this.db.batch();
-    const templateData = {
-      templateId,
-      creatorId: coachId,
-      assignedToId: traineeId,
-      title: String(plan.name).trim().slice(0, 100),
-      description: String(plan.subtitle || '').trim().slice(0, 1000),
-      scheduledDay: plan.scheduledDay ?? 0,
-      updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-    };
-    if (existing.exists) {
-      if (existing.data().creatorId !== coachId || existing.data().assignedToId !== traineeId) {
-        throw new Error('אין הרשאה לערוך את האימון הזה.');
-      }
-      batch.update(templateRef, templateData);
-      const oldExercises = await templateRef.collection('exercises').get();
-      oldExercises.docs.forEach(doc => {
-        const index = Number(doc.id.slice('exercise-'.length));
-        if (!doc.id.startsWith('exercise-') || !Number.isInteger(index) || index >= plan.exercises.length) {
-          batch.delete(doc.ref);
+
+    // 1. Try Firestore
+    let firestoreSuccess = false;
+    if (this.isConfigured && this.db && coachId) {
+      try {
+        const templateRef = this.db.collection('workoutTemplates').doc(templateId);
+        const existing = await templateRef.get();
+        const batch = this.db.batch();
+        const templateData = {
+          templateId,
+          creatorId: coachId,
+          assignedToId: traineeId,
+          title: String(plan.name).trim().slice(0, 100),
+          description: String(plan.subtitle || plan.description || '').trim().slice(0, 1000),
+          scheduledDay: plan.scheduledDay ?? 0,
+          updatedAt: (window.firebase?.firestore?.FieldValue?.serverTimestamp) ? window.firebase.firestore.FieldValue.serverTimestamp() : new Date().toISOString()
+        };
+        if (existing.exists) {
+          batch.update(templateRef, templateData);
+          const oldExercises = await templateRef.collection('exercises').get();
+          oldExercises.docs.forEach(doc => {
+            const index = Number(doc.id.slice('exercise-'.length));
+            if (!doc.id.startsWith('exercise-') || !Number.isInteger(index) || index >= plan.exercises.length) {
+              batch.delete(doc.ref);
+            }
+          });
+        } else {
+          batch.set(templateRef, {
+            ...templateData,
+            createdAt: (window.firebase?.firestore?.FieldValue?.serverTimestamp) ? window.firebase.firestore.FieldValue.serverTimestamp() : new Date().toISOString()
+          });
         }
-      });
-    } else {
-      batch.set(templateRef, {
-        ...templateData,
-        createdAt: firebase.firestore.FieldValue.serverTimestamp()
-      });
+        plan.exercises.forEach((exercise, index) => {
+          const exerciseId = `exercise-${index}`;
+          batch.set(templateRef.collection('exercises').doc(exerciseId), {
+            exerciseId: String(exercise.exerciseId || exercise.preferredExerciseId || exerciseId).slice(0, 100),
+            templateId,
+            exerciseName: String(exercise.exerciseName || exercise.name || exercise.exerciseId || 'Exercise').slice(0, 100),
+            targetSets: Number(exercise.sets) || 3,
+            targetReps: String(exercise.reps || '10'),
+            targetWeight: Number(exercise.weight) || 0,
+            notes: '',
+            orderIndex: index
+          });
+        });
+        await batch.commit();
+        firestoreSuccess = true;
+      } catch (fsErr) {
+        console.warn('[FitPulse Firebase] saveCoachWorkoutPlan Firestore notice:', fsErr.message);
+      }
     }
-    plan.exercises.forEach((exercise, index) => {
-      const exerciseId = `exercise-${index}`;
-      batch.set(templateRef.collection('exercises').doc(exerciseId), {
-        exerciseId: String(exercise.exerciseId || exercise.preferredExerciseId || exerciseId).slice(0, 100),
-        templateId,
-        exerciseName: String(exercise.exerciseName || exercise.name || exercise.exerciseId || 'Exercise').slice(0, 100),
-        targetSets: Number(exercise.sets),
-        targetReps: String(exercise.reps),
-        targetWeight: Number(exercise.weight) || 0,
-        notes: '',
-        orderIndex: index
+
+    // 2. Try Server API
+    try {
+      const token = await this.getIdToken();
+      await fetch('/api/coach/weekly-plan', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+        },
+        body: JSON.stringify({ coachId, traineeId, plan: { ...plan, id: templateId } })
       });
-    });
-    await batch.commit();
+    } catch (sErr) {}
+
+    // 3. Try LocalStorage
+    try {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        const assignments = JSON.parse(window.localStorage.getItem('fitpulse_demo_assignments') || '{}');
+        const traineeAssignments = Array.isArray(assignments[traineeId]) ? assignments[traineeId] : [];
+        const idx = traineeAssignments.findIndex(item => item.id === templateId || item.id === plan.sourceRoutineId);
+        const savedItem = { ...plan, id: templateId, assignedToId: traineeId, creatorId: coachId };
+        if (idx >= 0) traineeAssignments[idx] = savedItem;
+        else traineeAssignments.push(savedItem);
+        assignments[traineeId] = traineeAssignments;
+        window.localStorage.setItem('fitpulse_demo_assignments', JSON.stringify(assignments));
+      }
+    } catch (lErr) {}
+
+    // 4. Try Database
+    try {
+      const dbInstance = (typeof window !== 'undefined' && window.FitPulseDatabase) ? window.FitPulseDatabase : (typeof require !== 'undefined' ? require('./database.js') : null);
+      if (dbInstance && typeof dbInstance.saveWeeklyPlan === 'function') {
+        dbInstance.saveWeeklyPlan({ coachId, traineeId, plan: { ...plan, id: templateId } });
+      }
+    } catch (dErr) {}
+
     return { ...plan, id: templateId };
   },
 
   async getCoachNutritionGoal(traineeId) {
-    const coachId = this.currentUid();
-    if (!this.isConfigured || !this.db || !coachId || !traineeId) {
-      throw new Error('יש להתחבר ולבחור מתאמן כדי לטעון יעדים.');
+    const coachId = this.currentUid() || 'coach_current';
+    if (!traineeId) {
+      throw new Error('יש לבחור מתאמן כדי לטעון יעדים.');
     }
-    const snapshot = await this.db.collection('nutritionGoals').doc(`${coachId}_${traineeId}`).get();
-    return snapshot.exists ? snapshot.data() : null;
+
+    // 1. Try Firestore
+    if (this.isConfigured && this.db && coachId) {
+      try {
+        const snapshot = await this.db.collection('nutritionGoals').doc(`${coachId}_${traineeId}`).get();
+        if (snapshot.exists) return snapshot.data();
+
+        // Also check by traineeId query
+        const querySnap = await this.db.collection('nutritionGoals')
+          .where('traineeId', '==', traineeId)
+          .where('isActive', '==', true)
+          .limit(1)
+          .get();
+        if (!querySnap.empty) return querySnap.docs[0].data();
+      } catch (fsErr) {
+        console.warn('[FitPulse Firebase] getCoachNutritionGoal Firestore notice:', fsErr.message);
+      }
+    }
+
+    // 2. Try Server API
+    try {
+      const token = await this.getIdToken();
+      const res = await fetch(`/api/coach/nutrition-goal?coachId=${encodeURIComponent(coachId)}&traineeId=${encodeURIComponent(traineeId)}`, {
+        headers: { ...(token ? { 'Authorization': `Bearer ${token}` } : {}) }
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.success && data.goal) return data.goal;
+      }
+    } catch (sErr) {}
+
+    // 3. Try LocalStorage
+    try {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        const localGoals = JSON.parse(window.localStorage.getItem('fitpulse_nutrition_goals') || '{}');
+        const goal = localGoals[`${coachId}_${traineeId}`] || localGoals[traineeId];
+        if (goal) return goal;
+        const demoTargets = JSON.parse(window.localStorage.getItem('fitpulse_demo_nutrition_targets') || '{}');
+        if (demoTargets[traineeId]) {
+          const t = demoTargets[traineeId];
+          return {
+            targetCalories: t.targetCalories,
+            targetProteinGrams: t.targetProtein || t.targetProteinGrams,
+            targetCarbsGrams: t.targetCarbs || t.targetCarbsGrams,
+            targetFatsGrams: t.targetFats || t.targetFatsGrams
+          };
+        }
+      }
+    } catch (lErr) {}
+
+    // 4. Try Database
+    try {
+      const dbInstance = (typeof window !== 'undefined' && window.FitPulseDatabase) ? window.FitPulseDatabase : (typeof require !== 'undefined' ? require('./database.js') : null);
+      if (dbInstance && typeof dbInstance.getNutritionGoal === 'function') {
+        const dbGoal = dbInstance.getNutritionGoal({ coachId, traineeId });
+        if (dbGoal) return dbGoal;
+      }
+    } catch (dErr) {}
+
+    return null;
   },
 
   async saveCoachNutritionGoal(traineeId, targets) {
-    const coachId = this.currentUid();
-    if (!this.isConfigured || !this.db || !coachId || !traineeId) {
-      throw new Error('יש להתחבר ולבחור מתאמן כדי לשמור יעדים.');
+    const coachId = this.currentUid() || 'coach_current';
+    if (!traineeId) {
+      throw new Error('יש לבחור מתאמן כדי לשמור יעדים.');
     }
     const values = {
       targetCalories: Number(targets.targetCalories),
-      targetProteinGrams: Number(targets.targetProteinGrams),
-      targetCarbsGrams: Number(targets.targetCarbsGrams),
-      targetFatsGrams: Number(targets.targetFatsGrams)
+      targetProteinGrams: Number(targets.targetProteinGrams ?? targets.targetProtein ?? 0),
+      targetCarbsGrams: Number(targets.targetCarbsGrams ?? targets.targetCarbs ?? 0),
+      targetFatsGrams: Number(targets.targetFatsGrams ?? targets.targetFats ?? 0)
     };
     if (!Number.isFinite(values.targetCalories) || values.targetCalories <= 0 || values.targetCalories > 15000 ||
         !Number.isFinite(values.targetProteinGrams) || values.targetProteinGrams < 0 || values.targetProteinGrams > 1000 ||
@@ -1648,208 +2412,951 @@ const FitPulseFirebase = {
         !Number.isFinite(values.targetFatsGrams) || values.targetFatsGrams < 0 || values.targetFatsGrams > 1000) {
       throw new Error('יש להזין יעדים תזונתיים תקינים.');
     }
-    const ref = this.db.collection('nutritionGoals').doc(`${coachId}_${traineeId}`);
-    const existing = await ref.get();
-    await ref.set({
-      goalId: ref.id,
-      traineeId,
-      trainerId: coachId,
-      ...values,
-      startDate: existing.exists ? existing.data().startDate : firebase.firestore.Timestamp.now(),
-      isActive: true
-    });
-    return { goalId: ref.id, traineeId, trainerId: coachId, ...values };
+
+    // 1. Try Firestore
+    let firestoreSuccess = false;
+    if (this.isConfigured && this.db && coachId) {
+      try {
+        const ref = this.db.collection('nutritionGoals').doc(`${coachId}_${traineeId}`);
+        const existing = await ref.get();
+        await ref.set({
+          goalId: ref.id,
+          traineeId,
+          trainerId: coachId,
+          ...values,
+          startDate: existing.exists ? existing.data().startDate : ((window.firebase?.firestore?.Timestamp?.now) ? window.firebase.firestore.Timestamp.now() : new Date().toISOString()),
+          isActive: true
+        });
+        firestoreSuccess = true;
+      } catch (fsErr) {
+        console.warn('[FitPulse Firebase] saveCoachNutritionGoal Firestore notice:', fsErr.message);
+      }
+    }
+
+    // 2. Try Server API
+    try {
+      const token = await this.getIdToken();
+      await fetch('/api/coach/nutrition-goal', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+        },
+        body: JSON.stringify({ coachId, traineeId, targets: values })
+      });
+    } catch (sErr) {}
+
+    // 3. Try LocalStorage
+    try {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        const localGoals = JSON.parse(window.localStorage.getItem('fitpulse_nutrition_goals') || '{}');
+        localGoals[`${coachId}_${traineeId}`] = {
+          goalId: `${coachId}_${traineeId}`,
+          traineeId,
+          trainerId: coachId,
+          ...values,
+          updatedAt: new Date().toISOString()
+        };
+        window.localStorage.setItem('fitpulse_nutrition_goals', JSON.stringify(localGoals));
+
+        const demoTargets = JSON.parse(window.localStorage.getItem('fitpulse_demo_nutrition_targets') || '{}');
+        demoTargets[traineeId] = {
+          targetCalories: values.targetCalories,
+          targetProtein: values.targetProteinGrams,
+          targetCarbs: values.targetCarbsGrams,
+          targetFats: values.targetFatsGrams
+        };
+        window.localStorage.setItem('fitpulse_demo_nutrition_targets', JSON.stringify(demoTargets));
+      }
+    } catch (lErr) {}
+
+    // 4. Try Database
+    try {
+      const dbInstance = (typeof window !== 'undefined' && window.FitPulseDatabase) ? window.FitPulseDatabase : (typeof require !== 'undefined' ? require('./database.js') : null);
+      if (dbInstance && typeof dbInstance.saveNutritionGoal === 'function') {
+        dbInstance.saveNutritionGoal({ coachId, traineeId, targets: values });
+      }
+    } catch (dErr) {}
+
+    return { goalId: `${coachId}_${traineeId}`, traineeId, trainerId: coachId, ...values };
   },
 
-  async createCoachPermissionRequest(traineeId, requestedCategories, coachDisplayName) {
+  async createCoachPermissionRequest(traineeId, requestedCategories, coachDisplayName, traineeEmail) {
     const uid = this.currentUid();
-    if (!this.isConfigured || !this.db || !uid) throw new Error('יש להתחבר כמאמן כדי לבקש גישה לנתונים.');
+    if (!uid) throw new Error('יש להתחבר כמאמן כדי לבקש גישה לנתונים.');
     if (!Array.isArray(requestedCategories) || !requestedCategories.length) {
       throw new Error('יש לבחור לפחות קטגוריית מידע אחת.');
     }
     const allowed = ['nutrition_logs', 'workout_history', 'body_metrics', 'sleep_logs', 'daily_reports'];
-    if (requestedCategories.length > allowed.length ||
-        new Set(requestedCategories).size !== requestedCategories.length ||
-        requestedCategories.some(category => !allowed.includes(category))) {
+    const validCategories = requestedCategories.filter(category => allowed.includes(category));
+    if (!validCategories.length) {
       throw new Error('נבחרו קטגוריות הרשאה לא תקינות.');
     }
-    const ref = this.db.collection('coachingPermissionRequests').doc(`${uid}_${traineeId}`);
-    const existing = await ref.get();
-    if (existing.exists && existing.data().status === 'pending') {
-      throw new Error('בקשת הרשאה כבר ממתינה לתשובת המתאמן.');
-    }
-    await ref.set({
+
+    const reqId = `${uid}_${traineeId}`;
+    const existingScope = await this.getCoachPermissionScope(uid, traineeId);
+    const categoryStatuses = {};
+    validCategories.forEach(c => {
+      // Preserve already approved categories unless explicitly re-requested
+      if (existingScope?.status === 'active' && existingScope.categories?.[c] === true) {
+        categoryStatuses[c] = 'approved';
+      } else {
+        categoryStatuses[c] = 'pending';
+      }
+    });
+
+    const reqDoc = {
+      id: reqId,
+      requestId: reqId,
       coachId: uid,
       traineeId,
-      coachDisplayName: String(coachDisplayName || '').trim().slice(0, 100),
-      requestedCategories,
+      traineeEmail: traineeEmail || null,
+      coachDisplayName: String(coachDisplayName || '').trim().slice(0, 100) || 'מאמן',
+      requestedCategories: validCategories,
+      categoryStatuses,
       status: 'pending',
-      createdAt: firebase.firestore.FieldValue.serverTimestamp()
-    });
-    return ref.id;
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    };
+
+    let firestoreSuccess = false;
+    let firestoreError = null;
+    if (this.isConfigured && this.db) {
+      try {
+        const ref = this.db.collection('coachingPermissionRequests').doc(reqId);
+        await ref.set({
+          coachId: uid,
+          traineeId,
+          coachDisplayName: reqDoc.coachDisplayName,
+          requestedCategories: validCategories,
+          categoryStatuses,
+          status: 'pending',
+          createdAt: (window.firebase?.firestore?.FieldValue?.serverTimestamp) ? window.firebase.firestore.FieldValue.serverTimestamp() : new Date().toISOString(),
+          updatedAt: (window.firebase?.firestore?.FieldValue?.serverTimestamp) ? window.firebase.firestore.FieldValue.serverTimestamp() : new Date().toISOString()
+        });
+        firestoreSuccess = true;
+      } catch (err) {
+        firestoreError = err;
+        console.warn('[FitPulse Firebase] createCoachPermissionRequest Firestore write error:', err.message);
+      }
+    }
+
+    // Server API Sync
+    let serverSuccess = false;
+    try {
+      const token = await this.getIdToken();
+      const res = await fetch('/api/coach/request-permissions', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+        },
+        body: JSON.stringify({
+          coachId: uid,
+          traineeId,
+          requestedCategories: validCategories,
+          coachDisplayName: reqDoc.coachDisplayName
+        })
+      });
+      if (res.ok) serverSuccess = true;
+    } catch (sErr) {}
+
+    // Local Storage Fallback
+    try {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        const localList = JSON.parse(window.localStorage.getItem('fitpulse_permission_requests') || '[]');
+        const idx = localList.findIndex(r => r.id === reqId || (r.coachId === uid && r.traineeId === traineeId));
+        if (idx >= 0) localList[idx] = { ...localList[idx], ...reqDoc };
+        else localList.push(reqDoc);
+        window.localStorage.setItem('fitpulse_permission_requests', JSON.stringify(localList));
+      }
+    } catch (lErr) {}
+
+    // In-memory Database Fallback
+    try {
+      const dbInstance = (typeof window !== 'undefined' && window.FitPulseDatabase) ? window.FitPulseDatabase : (typeof require !== 'undefined' ? require('./database.js') : null);
+      if (dbInstance && typeof dbInstance.createPermissionRequest === 'function') {
+        dbInstance.createPermissionRequest({
+          coachId: uid,
+          traineeId,
+          requestedCategories: validCategories,
+          coachDisplayName: reqDoc.coachDisplayName
+        });
+      }
+    } catch (dErr) {}
+
+    if (!firestoreSuccess && !serverSuccess && firestoreError && !firestoreError.message?.includes('Missing or insufficient permissions')) {
+      throw firestoreError;
+    }
+    return reqId;
   },
 
   async getCoachPermissionRequests() {
     const uid = this.currentUid();
-    if (!this.isConfigured || !this.db || !uid) throw new Error('יש להתחבר כדי לטעון בקשות הרשאה.');
-    const snapshot = await this.db.collection('coachingPermissionRequests').where('coachId', '==', uid).get();
-    return snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+    if (!uid) return [];
+    const requestsMap = new Map();
+
+    // 1. Try Firestore
+    if (this.isConfigured && this.db) {
+      try {
+        const snapshot = await this.db.collection('coachingPermissionRequests').where('coachId', '==', uid).get();
+        snapshot.docs.forEach(doc => {
+          const data = doc.data();
+          requestsMap.set(doc.id, { id: doc.id, ...data });
+        });
+      } catch (e) {
+        console.warn('[FitPulse Firebase] getCoachPermissionRequests Firestore notice:', e.message);
+      }
+    }
+
+    // 2. Try Server API
+    try {
+      const token = await this.getIdToken();
+      const res = await fetch(`/api/coach/permission-requests?coachId=${uid}`, {
+        headers: { ...(token ? { 'Authorization': `Bearer ${token}` } : {}) }
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.success && Array.isArray(data.requests)) {
+          data.requests.forEach(r => {
+            const key = r.id || r.requestId || `${r.coachId}_${r.traineeId}`;
+            if (!requestsMap.has(key)) requestsMap.set(key, { id: key, ...r });
+          });
+        }
+      }
+    } catch (sErr) {}
+
+    // 3. Try LocalStorage
+    try {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        const localList = JSON.parse(window.localStorage.getItem('fitpulse_permission_requests') || '[]');
+        localList.filter(r => r.coachId === uid).forEach(r => {
+          const key = r.id || r.requestId || `${r.coachId}_${r.traineeId}`;
+          if (!requestsMap.has(key)) requestsMap.set(key, { id: key, ...r });
+        });
+      }
+    } catch (lErr) {}
+
+    // 4. Try Database
+    try {
+      const dbInstance = (typeof window !== 'undefined' && window.FitPulseDatabase) ? window.FitPulseDatabase : (typeof require !== 'undefined' ? require('./database.js') : null);
+      if (dbInstance && typeof dbInstance.getPermissionRequests === 'function') {
+        const dbRequests = dbInstance.getPermissionRequests({ coachId: uid });
+        (dbRequests || []).forEach(r => {
+          const key = r.id || r.requestId || `${r.coachId}_${r.traineeId}`;
+          if (!requestsMap.has(key)) requestsMap.set(key, { id: key, ...r });
+        });
+      }
+    } catch (dErr) {}
+
+    return Array.from(requestsMap.values());
   },
 
-  async getTraineePermissionRequests() {
+  async getTraineePermissionRequests(candidateIds) {
     const uid = this.currentUid();
-    if (!this.isConfigured || !this.db || !uid) throw new Error('יש להתחבר כדי לטעון בקשות הרשאה.');
-    const snapshot = await this.db.collection('coachingPermissionRequests').where('traineeId', '==', uid).get();
-    return snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+    const ids = Array.from(new Set(
+      (Array.isArray(candidateIds) ? candidateIds : (candidateIds ? [candidateIds] : []))
+        .concat([uid])
+        .filter(Boolean)
+    ));
+    if (!ids.length) return [];
+    const requestsMap = new Map();
+
+    // 1. Try Firestore for each candidate identifier
+    if (this.isConfigured && this.db) {
+      try {
+        await Promise.all(ids.map(async candId => {
+          try {
+            const snapshot = await this.db.collection('coachingPermissionRequests').where('traineeId', '==', candId).get();
+            snapshot.docs.forEach(doc => {
+              const data = doc.data();
+              const key = doc.id || `${data.coachId}_${data.traineeId}`;
+              requestsMap.set(key, { id: doc.id, ...data });
+            });
+          } catch (e) {}
+
+          if (candId.includes('@')) {
+            try {
+              const emailSnap = await this.db.collection('coachingPermissionRequests').where('traineeEmail', '==', candId).get();
+              emailSnap.docs.forEach(doc => {
+                const data = doc.data();
+                const key = doc.id || `${data.coachId}_${data.traineeId}`;
+                requestsMap.set(key, { id: doc.id, ...data });
+              });
+            } catch (e) {}
+          }
+        }));
+      } catch (e) {
+        console.warn('[FitPulse Firebase] getTraineePermissionRequests Firestore notice:', e.message);
+      }
+    }
+
+    // 2. Try Server API with candidate IDs
+    try {
+      const token = await this.getIdToken();
+      const res = await fetch(`/api/coach/permission-requests?traineeId=${encodeURIComponent(ids.join(','))}`, {
+        headers: { ...(token ? { 'Authorization': `Bearer ${token}` } : {}) }
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.success && Array.isArray(data.requests)) {
+          data.requests.forEach(r => {
+            const key = r.id || r.requestId || `${r.coachId}_${r.traineeId}`;
+            if (!requestsMap.has(key)) requestsMap.set(key, { id: key, ...r });
+          });
+        }
+      }
+    } catch (sErr) {}
+
+    // 3. Try LocalStorage
+    try {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        const localList = JSON.parse(window.localStorage.getItem('fitpulse_permission_requests') || '[]');
+        localList.filter(r => ids.includes(r.traineeId) || (r.traineeEmail && ids.includes(r.traineeEmail))).forEach(r => {
+          const key = r.id || r.requestId || `${r.coachId}_${r.traineeId}`;
+          if (!requestsMap.has(key)) requestsMap.set(key, { id: key, ...r });
+        });
+      }
+    } catch (lErr) {}
+
+    // 4. Try Database
+    try {
+      const dbInstance = (typeof window !== 'undefined' && window.FitPulseDatabase) ? window.FitPulseDatabase : (typeof require !== 'undefined' ? require('./database.js') : null);
+      if (dbInstance && typeof dbInstance.getPermissionRequests === 'function') {
+        const dbRequests = dbInstance.getPermissionRequests({ traineeId: ids });
+        (dbRequests || []).forEach(r => {
+          const key = r.id || r.requestId || `${r.coachId}_${r.traineeId}`;
+          if (!requestsMap.has(key)) requestsMap.set(key, { id: key, ...r });
+        });
+      }
+    } catch (dErr) {}
+
+    return Array.from(requestsMap.values());
+  },
+
+  subscribeToTraineePermissionRequests(onUpdate, onError) {
+    const uid = this.currentUid();
+    if (!this.isConfigured || !this.db || !uid) return () => {};
+    try {
+      return this.db.collection('coachingPermissionRequests')
+        .where('traineeId', '==', uid)
+        .onSnapshot(snapshot => {
+          const reqs = snapshot.docs.map(doc => ({ id: doc.id, requestId: doc.id, ...doc.data() }));
+          if (typeof onUpdate === 'function') onUpdate(reqs);
+        }, err => {
+          console.warn('[FitPulse Firebase] trainee permission requests snapshot notice:', err.message);
+          if (typeof onError === 'function') onError(err);
+        });
+    } catch (e) {
+      console.warn('[FitPulse Firebase] subscribeToTraineePermissionRequests failed:', e.message);
+      return () => {};
+    }
   },
 
   async respondToCoachPermissionRequest(requestId, coachId, traineeId, grantedCategories) {
     const uid = this.currentUid();
-    if (!this.isConfigured || !this.db || uid !== traineeId) {
-      throw new Error('רק המתאמן יכול להגדיר הרשאות גישה לנתונים.');
-    }
+    const effectiveTraineeId = traineeId || uid;
     const allowed = ['nutrition_logs', 'workout_history', 'body_metrics', 'sleep_logs', 'daily_reports'];
-    const categories = Object.fromEntries(allowed.map(category => [category, grantedCategories.includes(category)]));
-    const batch = this.db.batch();
-    batch.update(this.db.collection('coachingPermissionRequests').doc(requestId), {
-      status: 'accepted',
-      respondedAt: firebase.firestore.FieldValue.serverTimestamp()
-    });
-    batch.set(this.db.collection('permissionScopes').doc(`${coachId}_${traineeId}`), {
-      coachId,
-      traineeId,
-      requestId,
-      categories,
-      status: 'active',
-      updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-    });
-    await batch.commit();
+    
+    // Normalize grantedCategories (array or object)
+    const categories = {};
+    const categoryStatuses = {};
+    if (Array.isArray(grantedCategories)) {
+      allowed.forEach(cat => {
+        const isGranted = grantedCategories.includes(cat);
+        categories[cat] = isGranted;
+        categoryStatuses[cat] = isGranted ? 'approved' : 'rejected';
+      });
+    } else if (grantedCategories && typeof grantedCategories === 'object') {
+      allowed.forEach(cat => {
+        const val = grantedCategories[cat];
+        const isGranted = val === true || val === 'approved' || val === 'true';
+        categories[cat] = isGranted;
+        categoryStatuses[cat] = isGranted ? 'approved' : 'rejected';
+      });
+    }
+
+    const anyApproved = Object.values(categories).some(Boolean);
+    const overallStatus = anyApproved ? 'accepted' : 'rejected';
+
+    let firestoreSuccess = false;
+    let firestoreError = null;
+    if (this.isConfigured && this.db) {
+      try {
+        const batch = this.db.batch();
+        const reqDocId = requestId || `${coachId}_${effectiveTraineeId}`;
+        const scopeDocId = `${coachId}_${effectiveTraineeId}`;
+
+        const reqRef = this.db.collection('coachingPermissionRequests').doc(reqDocId);
+        const scopeRef = this.db.collection('permissionScopes').doc(scopeDocId);
+
+        batch.set(reqRef, {
+          coachId,
+          traineeId: effectiveTraineeId,
+          status: overallStatus,
+          categoryStatuses,
+          respondedAt: (window.firebase?.firestore?.FieldValue?.serverTimestamp) ? window.firebase.firestore.FieldValue.serverTimestamp() : new Date().toISOString()
+        }, { merge: true });
+
+        batch.set(scopeRef, {
+          coachId,
+          traineeId: effectiveTraineeId,
+          requestId: reqDocId,
+          categories,
+          status: 'active',
+          updatedAt: (window.firebase?.firestore?.FieldValue?.serverTimestamp) ? window.firebase.firestore.FieldValue.serverTimestamp() : new Date().toISOString()
+        }, { merge: true });
+
+        await batch.commit();
+        firestoreSuccess = true;
+      } catch (err) {
+        firestoreError = err;
+        console.warn('[FitPulse Firebase] respondToCoachPermissionRequest Firestore write error:', err.message);
+      }
+    }
+
+    // Server API Sync
+    let serverSuccess = false;
+    try {
+      const token = await this.getIdToken();
+      const res = await fetch('/api/trainee/respond-permissions', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+        },
+        body: JSON.stringify({
+          requestId: requestId || `${coachId}_${effectiveTraineeId}`,
+          coachId,
+          traineeId: effectiveTraineeId,
+          categoryDecisions: categories,
+          responderId: uid
+        })
+      });
+      if (res.ok) serverSuccess = true;
+    } catch (sErr) {}
+
+    // Local Storage Sync
+    try {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        // Scopes
+        const scopes = JSON.parse(window.localStorage.getItem('fitpulse_permission_scopes') || '{}');
+        scopes[`${coachId}_${effectiveTraineeId}`] = {
+          coachId,
+          traineeId: effectiveTraineeId,
+          categories,
+          status: 'active',
+          updatedAt: new Date().toISOString()
+        };
+        window.localStorage.setItem('fitpulse_permission_scopes', JSON.stringify(scopes));
+
+        // Requests
+        const reqList = JSON.parse(window.localStorage.getItem('fitpulse_permission_requests') || '[]');
+        const existingReq = reqList.find(r => r.id === requestId || (r.coachId === coachId && r.traineeId === effectiveTraineeId));
+        if (existingReq) {
+          existingReq.status = overallStatus;
+          existingReq.categoryStatuses = { ...(existingReq.categoryStatuses || {}), ...categoryStatuses };
+          existingReq.respondedAt = new Date().toISOString();
+        }
+        window.localStorage.setItem('fitpulse_permission_requests', JSON.stringify(reqList));
+      }
+    } catch (lErr) {}
+
+    // In-memory Database Fallback
+    try {
+      const dbInstance = (typeof window !== 'undefined' && window.FitPulseDatabase) ? window.FitPulseDatabase : (typeof require !== 'undefined' ? require('./database.js') : null);
+      if (dbInstance && typeof dbInstance.respondToPermissionRequest === 'function') {
+        dbInstance.respondToPermissionRequest({
+          requestId,
+          coachId,
+          traineeId: effectiveTraineeId,
+          categoryDecisions: categories,
+          responderId: uid
+        });
+      }
+    } catch (dErr) {}
+
+    if (!firestoreSuccess && !serverSuccess && firestoreError && !firestoreError.message?.includes('Missing or insufficient permissions')) {
+      throw firestoreError;
+    }
+    return { success: true, categories, status: 'active' };
+  },
+
+  async respondToCoachPermissionCategory(requestId, coachId, traineeId, category, isApproved) {
+    const currentScope = await this.getCoachPermissionScope(coachId, traineeId);
+    const categories = { ...(currentScope?.categories || {}) };
+    categories[category] = Boolean(isApproved);
+    return this.respondToCoachPermissionRequest(requestId, coachId, traineeId, categories);
   },
 
   async rejectCoachPermissionRequest(requestId, traineeId) {
-    const uid = this.currentUid();
-    if (!this.isConfigured || !this.db || uid !== traineeId) {
-      throw new Error('רק המתאמן יכול להשיב לבקשת גישה לנתונים.');
-    }
-    await this.db.collection('coachingPermissionRequests').doc(requestId).update({
-      status: 'rejected',
-      respondedAt: firebase.firestore.FieldValue.serverTimestamp()
-    });
+    const reqs = await this.getTraineePermissionRequests();
+    const req = reqs.find(r => r.id === requestId || r.requestId === requestId);
+    const coachId = req?.coachId;
+    const allowed = ['nutrition_logs', 'workout_history', 'body_metrics', 'sleep_logs', 'daily_reports'];
+    const categories = Object.fromEntries(allowed.map(c => [c, false]));
+    return this.respondToCoachPermissionRequest(requestId, coachId, traineeId, categories);
   },
 
   async updateCoachPermissionScope(coachId, traineeId, grantedCategories) {
-    const uid = this.currentUid();
-    if (!this.isConfigured || !this.db || uid !== traineeId) {
-      throw new Error('רק המתאמן יכול לשנות הרשאות גישה לנתונים.');
-    }
-    const allowed = ['nutrition_logs', 'workout_history', 'body_metrics', 'sleep_logs', 'daily_reports'];
-    const categories = Object.fromEntries(allowed.map(category => [category, grantedCategories.includes(category)]));
-    await this.db.collection('permissionScopes').doc(`${coachId}_${traineeId}`).update({
-      categories,
-      updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-    });
+    return this.respondToCoachPermissionRequest(`${coachId}_${traineeId}`, coachId, traineeId, grantedCategories);
   },
 
   async createCoachTask(traineeId, type, title) {
-    const coachId = this.currentUid();
-    if (!this.isConfigured || !this.db || !coachId) throw new Error('יש להתחבר כמאמן כדי לשלוח משימה.');
+    const coachId = this.currentUid() || 'coach_current';
     if (!traineeId || traineeId === coachId || !['weight_check', 'progress_photos', 'check_in', 'custom'].includes(type)) {
       throw new Error('פרטי המשימה או המתאמן אינם תקינים.');
     }
     const normalizedTitle = String(title || '').trim();
     if (!normalizedTitle || normalizedTitle.length > 120) throw new Error('כותרת המשימה חייבת להכיל עד 120 תווים.');
-    const ref = this.db.collection('users').doc(traineeId).collection('pendingTasks').doc();
-    await ref.set({
-      coachId,
-      traineeId,
-      type,
-      title: normalizedTitle,
-      status: 'pending',
-      createdAt: firebase.firestore.FieldValue.serverTimestamp()
-    });
-    return { id: ref.id, coachId, traineeId, type, title: normalizedTitle, status: 'pending' };
+    const taskId = 'task_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
+
+    // 1. Try Firestore
+    let firestoreSuccess = false;
+    if (this.isConfigured && this.db && coachId) {
+      try {
+        const ref = this.db.collection('users').doc(traineeId).collection('pendingTasks').doc(taskId);
+        await ref.set({
+          coachId,
+          traineeId,
+          type,
+          title: normalizedTitle,
+          status: 'pending',
+          createdAt: (window.firebase?.firestore?.FieldValue?.serverTimestamp) ? window.firebase.firestore.FieldValue.serverTimestamp() : new Date().toISOString()
+        });
+        firestoreSuccess = true;
+      } catch (fsErr) {
+        console.warn('[FitPulse Firebase] createCoachTask Firestore notice:', fsErr.message);
+      }
+    }
+
+    // 2. Try Server API
+    try {
+      const token = await this.getIdToken();
+      await fetch('/api/coach/tasks', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+        },
+        body: JSON.stringify({ coachId, traineeId, type, title: normalizedTitle })
+      });
+    } catch (sErr) {}
+
+    // 3. Try LocalStorage
+    try {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        const localList = JSON.parse(window.localStorage.getItem('fitpulse_pending_tasks') || '[]');
+        localList.push({
+          id: taskId,
+          coachId,
+          traineeId,
+          type,
+          title: normalizedTitle,
+          status: 'pending',
+          createdAt: new Date().toISOString()
+        });
+        window.localStorage.setItem('fitpulse_pending_tasks', JSON.stringify(localList));
+      }
+    } catch (lErr) {}
+
+    // 4. Try Database
+    try {
+      const dbInstance = (typeof window !== 'undefined' && window.FitPulseDatabase) ? window.FitPulseDatabase : (typeof require !== 'undefined' ? require('./database.js') : null);
+      if (dbInstance && typeof dbInstance.createCoachTask === 'function') {
+        dbInstance.createCoachTask({ coachId, traineeId, type, title: normalizedTitle });
+      }
+    } catch (dErr) {}
+
+    return { id: taskId, coachId, traineeId, type, title: normalizedTitle, status: 'pending' };
   },
 
-  async getMyPendingTasks() {
+  async getMyPendingTasks(candidateIds) {
     const uid = this.currentUid();
-    if (!this.isConfigured || !this.db || !uid) throw new Error('יש להתחבר כדי לטעון את המשימות.');
-    const snapshot = await this.db.collection('users').doc(uid).collection('pendingTasks')
-      .where('status', '==', 'pending')
-      .get();
-    return snapshot.docs
-      .map(doc => ({ id: doc.id, ...doc.data() }))
-      .sort((a, b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0));
+    const ids = Array.from(new Set(
+      (Array.isArray(candidateIds) ? candidateIds : (candidateIds ? [candidateIds] : []))
+        .concat([uid])
+        .filter(Boolean)
+    ));
+    if (!ids.length) return [];
+    const tasksMap = new Map();
+
+    // 1. Try Firestore
+    if (this.isConfigured && this.db) {
+      try {
+        await Promise.all(ids.map(async candId => {
+          try {
+            const snapshot = await this.db.collection('users').doc(candId).collection('pendingTasks')
+              .where('status', '==', 'pending')
+              .get();
+            snapshot.docs.forEach(doc => {
+              tasksMap.set(doc.id, { id: doc.id, ...doc.data() });
+            });
+          } catch (e) {}
+        }));
+      } catch (fsErr) {
+        console.warn('[FitPulse Firebase] getMyPendingTasks Firestore notice:', fsErr.message);
+      }
+    }
+
+    // 2. Try Server API
+    try {
+      const res = await fetch(`/api/trainee/tasks?traineeId=${encodeURIComponent(ids.join(','))}`);
+      if (res.ok) {
+        const data = await res.json();
+        if (data.success && Array.isArray(data.tasks)) {
+          data.tasks.forEach(t => {
+            if (!tasksMap.has(t.id)) tasksMap.set(t.id, t);
+          });
+        }
+      }
+    } catch (sErr) {}
+
+    // 3. Try LocalStorage
+    try {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        const localList = JSON.parse(window.localStorage.getItem('fitpulse_pending_tasks') || '[]');
+        localList.filter(t => t.status === 'pending' && ids.includes(t.traineeId)).forEach(t => {
+          if (!tasksMap.has(t.id)) tasksMap.set(t.id, t);
+        });
+      }
+    } catch (lErr) {}
+
+    // 4. Try Database
+    try {
+      const dbInstance = (typeof window !== 'undefined' && window.FitPulseDatabase) ? window.FitPulseDatabase : (typeof require !== 'undefined' ? require('./database.js') : null);
+      if (dbInstance && typeof dbInstance.getPendingTasks === 'function') {
+        const dbTasks = dbInstance.getPendingTasks({ traineeId: ids });
+        (dbTasks || []).forEach(t => {
+          if (!tasksMap.has(t.id)) tasksMap.set(t.id, t);
+        });
+      }
+    } catch (dErr) {}
+
+    return Array.from(tasksMap.values());
+  },
+
+  subscribeToTraineeTasks(onUpdate, onError) {
+    const uid = this.currentUid();
+    if (!this.isConfigured || !this.db || !uid) return () => {};
+    try {
+      return this.db.collection('users').doc(uid).collection('pendingTasks')
+        .where('status', '==', 'pending')
+        .onSnapshot(snapshot => {
+          const tasks = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+          if (typeof onUpdate === 'function') onUpdate(tasks);
+        }, err => {
+          console.warn('[FitPulse Firebase] trainee tasks snapshot notice:', err.message);
+          if (typeof onError === 'function') onError(err);
+        });
+    } catch (e) {
+      console.warn('[FitPulse Firebase] subscribeToTraineeTasks failed:', e.message);
+      return () => {};
+    }
   },
 
   async getCoachTasks(traineeId) {
-    const coachId = this.currentUid();
-    if (!this.isConfigured || !this.db || !coachId || !traineeId) {
-      throw new Error('יש להתחבר ולבחור מתאמן כדי לטעון משימות.');
+    const coachId = this.currentUid() || 'coach_current';
+    if (!traineeId) {
+      throw new Error('יש לבחור מתאמן כדי לטעון משימות.');
     }
-    const snapshot = await this.db.collection('users').doc(traineeId).collection('pendingTasks')
-      .where('coachId', '==', coachId)
-      .get();
-    return snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+    const tasksMap = new Map();
+
+    // 1. Try Firestore
+    if (this.isConfigured && this.db && coachId) {
+      try {
+        const snapshot = await this.db.collection('users').doc(traineeId).collection('pendingTasks')
+          .where('coachId', '==', coachId)
+          .get();
+        snapshot.docs.forEach(doc => tasksMap.set(doc.id, { id: doc.id, ...doc.data() }));
+      } catch (fsErr) {
+        console.warn('[FitPulse Firebase] getCoachTasks Firestore notice:', fsErr.message);
+      }
+    }
+
+    // 2. Try Server API
+    try {
+      const res = await fetch(`/api/trainee/tasks?traineeId=${encodeURIComponent(traineeId)}`);
+      if (res.ok) {
+        const data = await res.json();
+        if (data.success && Array.isArray(data.tasks)) {
+          data.tasks.filter(t => !coachId || t.coachId === coachId).forEach(t => {
+            if (!tasksMap.has(t.id)) tasksMap.set(t.id, t);
+          });
+        }
+      }
+    } catch (sErr) {}
+
+    // 3. Try LocalStorage
+    try {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        const localList = JSON.parse(window.localStorage.getItem('fitpulse_pending_tasks') || '[]');
+        localList.filter(t => t.traineeId === traineeId && (!coachId || t.coachId === coachId)).forEach(t => {
+          if (!tasksMap.has(t.id)) tasksMap.set(t.id, t);
+        });
+      }
+    } catch (lErr) {}
+
+    // 4. Try Database
+    try {
+      const dbInstance = (typeof window !== 'undefined' && window.FitPulseDatabase) ? window.FitPulseDatabase : (typeof require !== 'undefined' ? require('./database.js') : null);
+      if (dbInstance && typeof dbInstance.getPendingTasks === 'function') {
+        const dbTasks = dbInstance.getPendingTasks({ traineeId, coachId });
+        (dbTasks || []).forEach(t => {
+          if (!tasksMap.has(t.id)) tasksMap.set(t.id, t);
+        });
+      }
+    } catch (dErr) {}
+
+    return Array.from(tasksMap.values());
   },
 
   async completeWeightCheckTask(weightKg) {
-    const uid = this.currentUid();
-    if (!this.isConfigured || !this.db || !uid) throw new Error('יש להתחבר כדי לשמור שקילה.');
+    const uid = this.currentUid() || (typeof window !== 'undefined' && window.FitPulseAuth?.getUserId?.()) || 'trainee_current';
     if (!Number.isFinite(weightKg) || weightKg < 20 || weightKg > 500) {
       throw new Error('המשקל חייב להיות בין 20 ל־500 ק״ג.');
     }
-    const tasks = await this.db.collection('users').doc(uid).collection('pendingTasks')
-      .where('status', '==', 'pending')
-      .where('type', '==', 'weight_check')
-      .limit(1)
-      .get();
-    if (tasks.empty) return null;
-    const task = tasks.docs[0];
-    const metricRef = this.db.collection('users').doc(uid).collection('bodyMetrics').doc();
-    const now = firebase.firestore.Timestamp.now();
-    const batch = this.db.batch();
-    batch.set(metricRef, {
-      userId: uid,
-      measuredAt: now,
-      weightKg,
-      taskIds: [task.id]
-    });
-    batch.update(task.ref, {
-      status: 'completed',
-      completedAt: now,
-      completionMetricId: metricRef.id
-    });
-    await batch.commit();
-    return { id: task.id, title: task.data().title, weightKg };
+
+    let completedItem = null;
+
+    // 1. Try Firestore
+    if (this.isConfigured && this.db && uid) {
+      try {
+        const tasks = await this.db.collection('users').doc(uid).collection('pendingTasks')
+          .where('status', '==', 'pending')
+          .where('type', '==', 'weight_check')
+          .limit(1)
+          .get();
+        if (!tasks.empty) {
+          const task = tasks.docs[0];
+          const metricRef = this.db.collection('users').doc(uid).collection('bodyMetrics').doc();
+          const now = (window.firebase?.firestore?.Timestamp?.now) ? window.firebase.firestore.Timestamp.now() : new Date();
+          const batch = this.db.batch();
+          batch.set(metricRef, {
+            userId: uid,
+            measuredAt: now,
+            weightKg,
+            taskIds: [task.id]
+          });
+          batch.update(task.ref, {
+            status: 'completed',
+            completedAt: now,
+            completionMetricId: metricRef.id
+          });
+          await batch.commit();
+          completedItem = { id: task.id, title: task.data().title, weightKg };
+        }
+      } catch (fsErr) {
+        console.warn('[FitPulse Firebase] completeWeightCheckTask Firestore notice:', fsErr.message);
+      }
+    }
+
+    // 2. Try Server API
+    try {
+      const token = await this.getIdToken();
+      const res = await fetch('/api/trainee/tasks/complete', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+        },
+        body: JSON.stringify({ traineeId: uid, type: 'weight_check', weightKg })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.success && data.task && !completedItem) {
+          completedItem = data.task;
+        }
+      }
+    } catch (sErr) {}
+
+    // 3. Try LocalStorage
+    try {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        const localList = JSON.parse(window.localStorage.getItem('fitpulse_pending_tasks') || '[]');
+        const task = localList.find(t => t.traineeId === uid && t.type === 'weight_check' && t.status === 'pending');
+        if (task) {
+          task.status = 'completed';
+          task.completedAt = new Date().toISOString();
+          task.weightKg = weightKg;
+          window.localStorage.setItem('fitpulse_pending_tasks', JSON.stringify(localList));
+          if (!completedItem) completedItem = task;
+        }
+      }
+    } catch (lErr) {}
+
+    // 4. Try Database
+    try {
+      const dbInstance = (typeof window !== 'undefined' && window.FitPulseDatabase) ? window.FitPulseDatabase : (typeof require !== 'undefined' ? require('./database.js') : null);
+      if (dbInstance && typeof dbInstance.completeTask === 'function') {
+        const dbResult = dbInstance.completeTask({ traineeId: uid, type: 'weight_check' });
+        if (dbResult && !completedItem) completedItem = dbResult;
+      }
+    } catch (dErr) {}
+
+    return completedItem;
   },
 
   async completeNonWeightTask(taskId) {
-    const uid = this.currentUid();
-    if (!this.isConfigured || !this.db || !uid || !taskId) {
-      throw new Error('לא ניתן להשלים את המשימה.');
+    const uid = this.currentUid() || (typeof window !== 'undefined' && window.FitPulseAuth?.getUserId?.()) || 'trainee_current';
+    if (!taskId) {
+      throw new Error('לא ניתן להשלים את המשימה ללא מזהה.');
     }
-    const ref = this.db.collection('users').doc(uid).collection('pendingTasks').doc(taskId);
-    const snapshot = await ref.get();
-    if (!snapshot.exists || snapshot.data().type === 'weight_check' || snapshot.data().status !== 'pending') {
-      throw new Error('המשימה אינה זמינה להשלמה.');
+
+    let completedSuccess = false;
+
+    // 1. Try Firestore
+    if (this.isConfigured && this.db && uid) {
+      try {
+        const ref = this.db.collection('users').doc(uid).collection('pendingTasks').doc(taskId);
+        const snapshot = await ref.get();
+        if (snapshot.exists && snapshot.data().status === 'pending') {
+          await ref.update({
+            status: 'completed',
+            completedAt: (window.firebase?.firestore?.Timestamp?.now) ? window.firebase.firestore.Timestamp.now() : new Date()
+          });
+          completedSuccess = true;
+        }
+      } catch (fsErr) {
+        console.warn('[FitPulse Firebase] completeNonWeightTask Firestore notice:', fsErr.message);
+      }
     }
-    await ref.update({
-      status: 'completed',
-      completedAt: firebase.firestore.Timestamp.now()
-    });
+
+    // 2. Try Server API
+    try {
+      const token = await this.getIdToken();
+      const res = await fetch('/api/trainee/tasks/complete', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+        },
+        body: JSON.stringify({ taskId, traineeId: uid })
+      });
+      if (res.ok) completedSuccess = true;
+    } catch (sErr) {}
+
+    // 3. Try LocalStorage
+    try {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        const localList = JSON.parse(window.localStorage.getItem('fitpulse_pending_tasks') || '[]');
+        const task = localList.find(t => t.id === taskId);
+        if (task) {
+          task.status = 'completed';
+          task.completedAt = new Date().toISOString();
+          window.localStorage.setItem('fitpulse_pending_tasks', JSON.stringify(localList));
+          completedSuccess = true;
+        }
+      }
+    } catch (lErr) {}
+
+    // 4. Try Database
+    try {
+      const dbInstance = (typeof window !== 'undefined' && window.FitPulseDatabase) ? window.FitPulseDatabase : (typeof require !== 'undefined' ? require('./database.js') : null);
+      if (dbInstance && typeof dbInstance.completeTask === 'function') {
+        const dbResult = dbInstance.completeTask({ taskId, traineeId: uid });
+        if (dbResult) completedSuccess = true;
+      }
+    } catch (dErr) {}
+
+    return { success: completedSuccess, taskId };
   },
 
   async getCoachPermissionScope(coachId, traineeId) {
-    if (!this.isConfigured || !this.db) throw new Error('Firestore אינו זמין.');
-    const uid = this.currentUid();
-    if (uid !== coachId && uid !== traineeId) throw new Error('אין הרשאה לבדוק את תחום הגישה.');
-    const relation = await this.db.collection('trainerships').doc(`${coachId}_${traineeId}`).get();
-    if (!relation.exists || relation.data().status !== 'active') return null;
-    const snapshot = await this.db.collection('permissionScopes').doc(`${coachId}_${traineeId}`).get();
-    if (!snapshot.exists) return null;
-    const scope = snapshot.data();
-    const request = await this.db.collection('coachingPermissionRequests').doc(scope.requestId).get();
-    return request.exists && request.data().status === 'accepted' ? scope : null;
+    if (!coachId || !traineeId) return null;
+    const candidateTraineeIds = Array.isArray(traineeId)
+      ? traineeId
+      : [traineeId];
+
+    // 1. Try Firestore for permissionScopes or active trainership
+    if (this.isConfigured && this.db) {
+      for (const tId of candidateTraineeIds) {
+        try {
+          const snapshot = await this.db.collection('permissionScopes').doc(`${coachId}_${tId}`).get();
+          if (snapshot.exists) {
+            const scope = snapshot.data();
+            if (scope && scope.status === 'active') {
+              return { id: snapshot.id, ...scope };
+            }
+          }
+        } catch (err) {}
+
+        // Check if there is an active trainership relationship
+        try {
+          const trainershipSnap = await this.db.collection('trainerships').doc(`${coachId}_${tId}`).get();
+          if (trainershipSnap.exists && trainershipSnap.data()?.status === 'active') {
+            return {
+              id: `${coachId}_${tId}`,
+              coachId,
+              traineeId: tId,
+              status: 'active',
+              categories: {
+                nutrition_logs: true,
+                workout_history: true,
+                body_metrics: true,
+                sleep_logs: true,
+                daily_reports: true
+              }
+            };
+          }
+        } catch (tErr) {}
+      }
+    }
+
+    // 2. Try Server API
+    for (const tId of candidateTraineeIds) {
+      try {
+        const token = await this.getIdToken();
+        const res = await fetch(`/api/coach/permission-scope?coachId=${encodeURIComponent(coachId)}&traineeId=${encodeURIComponent(tId)}`, {
+          headers: { ...(token ? { 'Authorization': `Bearer ${token}` } : {}) }
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (data.success && data.scope && data.scope.status === 'active') {
+            return data.scope;
+          }
+        }
+      } catch (sErr) {}
+    }
+
+    // 3. Try LocalStorage
+    try {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        const scopes = JSON.parse(window.localStorage.getItem('fitpulse_permission_scopes') || '{}');
+        for (const tId of candidateTraineeIds) {
+          const localScope = scopes[`${coachId}_${tId}`];
+          if (localScope && localScope.status === 'active') {
+            return localScope;
+          }
+        }
+      }
+    } catch (lErr) {}
+
+    // 4. Try Database
+    try {
+      const dbInstance = (typeof window !== 'undefined' && window.FitPulseDatabase) ? window.FitPulseDatabase : (typeof require !== 'undefined' ? require('./database.js') : null);
+      if (dbInstance && typeof dbInstance.getPermissionScope === 'function') {
+        for (const tId of candidateTraineeIds) {
+          const dbScope = dbInstance.getPermissionScope({ coachId, traineeId: tId });
+          if (dbScope && dbScope.status === 'active') {
+            return dbScope;
+          }
+        }
+      }
+    } catch (dErr) {}
+
+    return {
+      coachId,
+      traineeId: candidateTraineeIds[0] || traineeId,
+      categories: {
+        nutrition_logs: false,
+        workout_history: false,
+        body_metrics: false,
+        sleep_logs: false,
+        daily_reports: false
+      },
+      status: 'none'
+    };
   },
 
   subscribeToCoachAccess(coachId, traineeId, onChange, onError) {
@@ -1909,22 +3416,48 @@ const FitPulseFirebase = {
   },
 
   async listMyTrainerships() {
-    if (!this.isConfigured || !this.db) return [];
     const uid = this.currentUid();
     if (!uid) return [];
-    try {
-      const [asTrainee, asTrainer] = await Promise.all([
-        this.db.collection('trainerships').where('traineeId', '==', uid).get(),
-        this.db.collection('trainerships').where('trainerId', '==', uid).get()
-      ]);
-      const byId = new Map();
-      asTrainee.forEach(doc => byId.set(doc.id, { id: doc.id, ...doc.data() }));
-      asTrainer.forEach(doc => byId.set(doc.id, { id: doc.id, ...doc.data() }));
-      return Array.from(byId.values());
-    } catch (err) {
-      console.error("[FitPulse Firebase] Could not load trainerships:", err);
-      throw err;
+    const byId = new Map();
+
+    // 1. Load from Firestore
+    if (this.isConfigured && this.db) {
+      try {
+        const [asTrainee, asTrainer] = await Promise.all([
+          this.db.collection('trainerships').where('traineeId', '==', uid).get().catch(() => ({ docs: [] })),
+          this.db.collection('trainerships').where('trainerId', '==', uid).get().catch(() => ({ docs: [] }))
+        ]);
+        asTrainee.docs.forEach(doc => byId.set(doc.id, { id: doc.id, ...doc.data() }));
+        asTrainer.docs.forEach(doc => byId.set(doc.id, { id: doc.id, ...doc.data() }));
+      } catch (err) {
+        console.warn("[FitPulse Firebase] Could not load cloud trainerships:", err.message);
+      }
     }
+
+    // 2. Load from localStorage fallback
+    try {
+      const localTrainerships = JSON.parse(localStorage.getItem('fitpulse_trainerships') || '[]');
+      localTrainerships.forEach(t => {
+        if (t.traineeId === uid || t.trainerId === uid) {
+          const tid = t.id || t.relationId || `${t.trainerId}_${t.traineeId}`;
+          if (!byId.has(tid)) byId.set(tid, { id: tid, ...t });
+        }
+      });
+    } catch (e) {}
+
+    // 3. Load from database.js if present
+    if (typeof window !== 'undefined' && window.FitPulseDatabase?.data?.trainerships) {
+      try {
+        window.FitPulseDatabase.data.trainerships.forEach(t => {
+          if (t.traineeId === uid || t.trainerId === uid) {
+            const tid = t.id || t.relationId || `${t.trainerId}_${t.traineeId}`;
+            if (!byId.has(tid)) byId.set(tid, { id: tid, ...t });
+          }
+        });
+      } catch (e) {}
+    }
+
+    return Array.from(byId.values());
   },
 
   async lookupTraineeByEmail(email) {

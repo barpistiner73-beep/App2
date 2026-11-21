@@ -4,7 +4,7 @@
   "month": "2026-10",
   "year": 2026,
   "monthNumber": 10,
-  "totalReports": 22,
+  "totalReports": 23,
   "workoutsCompleted": 13,
   "reports": [
     {
@@ -3498,10 +3498,10 @@
       "id": "client_1_2026-10-25",
       "traineeId": "client_1",
       "date": "2026-10-25",
-      "status": "draft",
+      "status": "auto_closed",
       "createdAt": "2026-10-25T00:29:37.621Z",
-      "updatedAt": "2026-10-25T01:40:19.841Z",
-      "finalizedAt": null,
+      "updatedAt": "2026-10-25T22:03:36.071Z",
+      "finalizedAt": "2026-10-25T23:59:59.000Z",
       "metrics": {
         "morningWeightKg": null,
         "sleepHours": 7.5,
@@ -3515,207 +3515,143 @@
         "traineeNotes": ""
       },
       "nutrition": {
-        "totalCalories": 2863.36,
-        "totalProtein": 277.08,
+        "totalCalories": 0,
+        "totalProtein": 0,
         "totalCarbs": 0,
-        "totalFat": 189.16,
+        "totalFat": 0,
         "totalFiber": 30,
         "totalSodium": 2100,
         "targetCalories": 2250,
         "targetProtein": 165,
-        "meals": [
-          {
-            "id": "1792892385035-8nri68",
-            "loggedAt": "2026-10-25T01:39:45.035Z",
-            "time": "03:39",
-            "name": "פילה סלמון טרי (Atlantic Salmon, Farmed, Raw)",
-            "amount": 150,
-            "unitName": "גרם",
-            "calories": 312,
-            "protein": 30.630000000000003,
-            "carbs": 0,
-            "fat": 20.13,
-            "source": "USDA FoodData Central, FDC ID 175167. Per 100 g."
-          },
-          {
-            "id": "1792892399508-1mm8q7",
-            "loggedAt": "2026-10-25T01:39:59.507Z",
-            "time": "03:39",
-            "name": "פילה סלמון טרי (Atlantic Salmon, Farmed, Raw)",
-            "amount": 100,
-            "unitName": "גרם",
-            "calories": 208,
-            "protein": 20.42,
-            "carbs": 0,
-            "fat": 13.42,
-            "source": "USDA FoodData Central, FDC ID 175167. Per 100 g."
-          },
-          {
-            "id": "1792892412460-ob8ygm",
-            "loggedAt": "2026-10-25T01:40:12.459Z",
-            "time": "03:40",
-            "name": "טונה בהירה בשמן צמחי מסוננת (קופסה ~112 גרם)",
-            "amount": 112,
-            "unitName": "גרם",
-            "calories": 221.76000000000002,
-            "protein": 29.680000000000003,
-            "carbs": 0,
-            "fat": 11.760000000000002,
-            "source": "טונה בהירה בשמן צמחי מסוננת סטארקיסט / פילטונה"
-          },
-          {
-            "id": "1792892416916-eb8b6p",
-            "loggedAt": "2026-10-25T01:40:16.916Z",
-            "time": "03:40",
-            "name": "אסאדו בקר בבישול ארוך / צלוי (ל-100 גרם בשר נטו)",
-            "amount": 180,
-            "unitName": "גרם",
-            "calories": 561.6,
-            "protein": 43.2,
-            "carbs": 0,
-            "fat": 43.2,
-            "source": "USDA FoodData Central צלעות קצרות בקר (Short Ribs) צלויות"
-          },
-          {
-            "id": "1792892417924-e52w2r",
-            "loggedAt": "2026-10-25T01:40:17.924Z",
-            "time": "03:40",
-            "name": "פילה סלמון טרי (Atlantic Salmon, Farmed, Raw)",
-            "amount": 150,
-            "unitName": "גרם",
-            "calories": 312,
-            "protein": 30.630000000000003,
-            "carbs": 0,
-            "fat": 20.13,
-            "source": "USDA FoodData Central, FDC ID 175167. Per 100 g."
-          },
-          {
-            "id": "1792892418468-dp820r",
-            "loggedAt": "2026-10-25T01:40:18.468Z",
-            "time": "03:40",
-            "name": "פילה סלמון טרי (Atlantic Salmon, Farmed, Raw)",
-            "amount": 150,
-            "unitName": "גרם",
-            "calories": 312,
-            "protein": 30.630000000000003,
-            "carbs": 0,
-            "fat": 20.13,
-            "source": "USDA FoodData Central, FDC ID 175167. Per 100 g."
-          },
-          {
-            "id": "1792892418892-go3u90",
-            "loggedAt": "2026-10-25T01:40:18.892Z",
-            "time": "03:40",
-            "name": "פילה סלמון טרי (Atlantic Salmon, Farmed, Raw)",
-            "amount": 150,
-            "unitName": "גרם",
-            "calories": 312,
-            "protein": 30.630000000000003,
-            "carbs": 0,
-            "fat": 20.13,
-            "source": "USDA FoodData Central, FDC ID 175167. Per 100 g."
-          },
-          {
-            "id": "1792892419060-f1cvgf",
-            "loggedAt": "2026-10-25T01:40:19.060Z",
-            "time": "03:40",
-            "name": "פילה סלמון טרי (Atlantic Salmon, Farmed, Raw)",
-            "amount": 150,
-            "unitName": "גרם",
-            "calories": 312,
-            "protein": 30.630000000000003,
-            "carbs": 0,
-            "fat": 20.13,
-            "source": "USDA FoodData Central, FDC ID 175167. Per 100 g."
-          },
-          {
-            "id": "1792892419227-lcsqbd",
-            "loggedAt": "2026-10-25T01:40:19.227Z",
-            "time": "03:40",
-            "name": "פילה סלמון טרי (Atlantic Salmon, Farmed, Raw)",
-            "amount": 150,
-            "unitName": "גרם",
-            "calories": 312,
-            "protein": 30.630000000000003,
-            "carbs": 0,
-            "fat": 20.13,
-            "source": "USDA FoodData Central, FDC ID 175167. Per 100 g."
-          }
-        ]
+        "meals": []
       },
       "workouts": [
         {
-          "id": "workout-1792892084636",
-          "routineId": "session_pull",
-          "name": "Pull Session",
-          "startedAt": "2026-10-25T01:32:43.163Z",
-          "completedAt": "2026-10-25T01:34:44.636Z",
-          "time": "03:34",
-          "durationMinutes": 2,
+          "id": "workout-1792894756547",
+          "routineId": "session_chest_arms",
+          "name": "Chest & Arms",
+          "startedAt": "2026-10-25T02:18:59.931Z",
+          "completedAt": "2026-10-25T02:19:16.547Z",
+          "time": "04:19",
+          "durationMinutes": 1,
           "completedSets": 0,
-          "totalSets": 30,
+          "totalSets": 25,
           "totalVolume": 0,
           "difficulty": 8,
           "notes": "",
           "exercises": [
             {
-              "name": "Conventional Barbell Deadlift",
-              "exerciseId": "ex_deadlift",
+              "name": "Barbell Bench Press",
+              "exerciseId": "ex_bench_press",
               "sets": [
                 {
                   "setNumber": 1,
-                  "weight": 110,
-                  "reps": 6,
+                  "weight": 65,
+                  "reps": 8,
                   "completed": false,
-                  "time": "03:34"
+                  "time": "04:19"
                 },
                 {
                   "setNumber": 2,
-                  "weight": 110,
-                  "reps": 6,
+                  "weight": 65,
+                  "reps": 8,
                   "completed": false,
-                  "time": "03:34"
+                  "time": "04:19"
                 },
                 {
                   "setNumber": 3,
-                  "weight": 110,
-                  "reps": 6,
+                  "weight": 65,
+                  "reps": 8,
                   "completed": false,
-                  "time": "03:34"
+                  "time": "04:19"
+                },
+                {
+                  "setNumber": 4,
+                  "weight": 65,
+                  "reps": 8,
+                  "completed": false,
+                  "time": "04:19"
                 }
               ]
             },
             {
-              "name": "Cable Rope Face Pull",
-              "exerciseId": "ex_face_pull",
+              "name": "Incline Dumbbell Press",
+              "exerciseId": "ex_incline_db_press",
               "sets": [
                 {
                   "setNumber": 1,
-                  "weight": 20,
-                  "reps": 15,
+                  "weight": 22,
+                  "reps": 10,
                   "completed": false,
-                  "time": "03:34"
+                  "time": "04:19"
                 },
                 {
                   "setNumber": 2,
-                  "weight": 20,
-                  "reps": 15,
+                  "weight": 22,
+                  "reps": 10,
                   "completed": false,
-                  "time": "03:34"
+                  "time": "04:19"
                 },
                 {
                   "setNumber": 3,
-                  "weight": 20,
-                  "reps": 15,
+                  "weight": 22,
+                  "reps": 10,
                   "completed": false,
-                  "time": "03:34"
+                  "time": "04:19"
+                }
+              ]
+            },
+            {
+              "name": "Cable Crossover Fly",
+              "exerciseId": "ex_cable_fly",
+              "sets": [
+                {
+                  "setNumber": 1,
+                  "weight": 15,
+                  "reps": 12,
+                  "completed": false,
+                  "time": "04:19"
                 },
                 {
-                  "setNumber": 4,
-                  "weight": 20,
-                  "reps": 15,
+                  "setNumber": 2,
+                  "weight": 15,
+                  "reps": 12,
                   "completed": false,
-                  "time": "03:34"
+                  "time": "04:19"
+                },
+                {
+                  "setNumber": 3,
+                  "weight": 15,
+                  "reps": 12,
+                  "completed": false,
+                  "time": "04:19"
+                }
+              ]
+            },
+            {
+              "name": "Chest Dips",
+              "exerciseId": "ex_dips",
+              "sets": [
+                {
+                  "setNumber": 1,
+                  "weight": 0,
+                  "reps": 10,
+                  "completed": false,
+                  "time": "04:19"
+                },
+                {
+                  "setNumber": 2,
+                  "weight": 0,
+                  "reps": 10,
+                  "completed": false,
+                  "time": "04:19"
+                },
+                {
+                  "setNumber": 3,
+                  "weight": 0,
+                  "reps": 10,
+                  "completed": false,
+                  "time": "04:19"
                 }
               ]
             },
@@ -3725,207 +3661,331 @@
               "sets": [
                 {
                   "setNumber": 1,
-                  "weight": 30,
-                  "reps": 10,
-                  "completed": false,
-                  "time": "03:34"
-                },
-                {
-                  "setNumber": 2,
-                  "weight": 30,
-                  "reps": 10,
-                  "completed": false,
-                  "time": "03:34"
-                },
-                {
-                  "setNumber": 3,
-                  "weight": 30,
-                  "reps": 10,
-                  "completed": false,
-                  "time": "03:34"
-                }
-              ]
-            },
-            {
-              "name": "Lat Pulldown",
-              "exerciseId": "ex_lat_pulldown",
-              "sets": [
-                {
-                  "setNumber": 1,
-                  "weight": 55,
-                  "reps": 10,
-                  "completed": false,
-                  "time": "03:34"
-                },
-                {
-                  "setNumber": 2,
-                  "weight": 55,
-                  "reps": 10,
-                  "completed": false,
-                  "time": "03:34"
-                },
-                {
-                  "setNumber": 3,
-                  "weight": 55,
-                  "reps": 10,
-                  "completed": false,
-                  "time": "03:34"
-                },
-                {
-                  "setNumber": 4,
-                  "weight": 55,
-                  "reps": 10,
-                  "completed": false,
-                  "time": "03:34"
-                }
-              ]
-            },
-            {
-              "name": "Incline Dumbbell Curl",
-              "exerciseId": "ex_db_incline_curl",
-              "sets": [
-                {
-                  "setNumber": 1,
-                  "weight": 12,
-                  "reps": 12,
-                  "completed": false,
-                  "time": "03:34"
-                },
-                {
-                  "setNumber": 2,
-                  "weight": 12,
-                  "reps": 12,
-                  "completed": false,
-                  "time": "03:34"
-                },
-                {
-                  "setNumber": 3,
-                  "weight": 12,
-                  "reps": 12,
-                  "completed": false,
-                  "time": "03:34"
-                }
-              ]
-            },
-            {
-              "name": "Wide-Grip Pull-Up",
-              "exerciseId": "ex_pullups",
-              "sets": [
-                {
-                  "setNumber": 1,
-                  "weight": 0,
-                  "reps": 8,
-                  "completed": false,
-                  "time": "03:34"
-                },
-                {
-                  "setNumber": 2,
-                  "weight": 0,
-                  "reps": 8,
-                  "completed": false,
-                  "time": "03:34"
-                },
-                {
-                  "setNumber": 3,
-                  "weight": 0,
-                  "reps": 8,
-                  "completed": false,
-                  "time": "03:34"
-                }
-              ]
-            },
-            {
-              "name": "Bent-Over Barbell Row",
-              "exerciseId": "ex_barbell_row",
-              "sets": [
-                {
-                  "setNumber": 1,
-                  "weight": 60,
-                  "reps": 8,
-                  "completed": false,
-                  "time": "03:34"
-                },
-                {
-                  "setNumber": 2,
-                  "weight": 60,
-                  "reps": 8,
-                  "completed": false,
-                  "time": "03:34"
-                },
-                {
-                  "setNumber": 3,
-                  "weight": 60,
-                  "reps": 8,
-                  "completed": false,
-                  "time": "03:34"
-                },
-                {
-                  "setNumber": 4,
-                  "weight": 60,
-                  "reps": 8,
-                  "completed": false,
-                  "time": "03:34"
-                }
-              ]
-            },
-            {
-              "name": "Seated Cable Row",
-              "exerciseId": "ex_seated_cable_row",
-              "sets": [
-                {
-                  "setNumber": 1,
-                  "weight": 50,
-                  "reps": 12,
-                  "completed": false,
-                  "time": "03:34"
-                },
-                {
-                  "setNumber": 2,
-                  "weight": 50,
-                  "reps": 12,
-                  "completed": false,
-                  "time": "03:34"
-                },
-                {
-                  "setNumber": 3,
-                  "weight": 50,
-                  "reps": 12,
-                  "completed": false,
-                  "time": "03:34"
-                }
-              ]
-            },
-            {
-              "name": "Straight-Arm Cable Pulldown",
-              "exerciseId": "ex_pullover_cable",
-              "sets": [
-                {
-                  "setNumber": 1,
                   "weight": 25,
-                  "reps": 15,
+                  "reps": 10,
                   "completed": false,
-                  "time": "03:34"
+                  "time": "04:19"
                 },
                 {
                   "setNumber": 2,
                   "weight": 25,
-                  "reps": 15,
+                  "reps": 10,
                   "completed": false,
-                  "time": "03:34"
+                  "time": "04:19"
                 },
                 {
                   "setNumber": 3,
                   "weight": 25,
-                  "reps": 15,
+                  "reps": 10,
                   "completed": false,
-                  "time": "03:34"
+                  "time": "04:19"
+                }
+              ]
+            },
+            {
+              "name": "Dumbbell Hammer Curl",
+              "exerciseId": "ex_hammer_curl",
+              "sets": [
+                {
+                  "setNumber": 1,
+                  "weight": 14,
+                  "reps": 12,
+                  "completed": false,
+                  "time": "04:19"
+                },
+                {
+                  "setNumber": 2,
+                  "weight": 14,
+                  "reps": 12,
+                  "completed": false,
+                  "time": "04:19"
+                },
+                {
+                  "setNumber": 3,
+                  "weight": 14,
+                  "reps": 12,
+                  "completed": false,
+                  "time": "04:19"
+                }
+              ]
+            },
+            {
+              "name": "Cable Rope Tricep Pushdown",
+              "exerciseId": "ex_tricep_pushdown",
+              "sets": [
+                {
+                  "setNumber": 1,
+                  "weight": 25,
+                  "reps": 12,
+                  "completed": false,
+                  "time": "04:19"
+                },
+                {
+                  "setNumber": 2,
+                  "weight": 25,
+                  "reps": 12,
+                  "completed": false,
+                  "time": "04:19"
+                },
+                {
+                  "setNumber": 3,
+                  "weight": 25,
+                  "reps": 12,
+                  "completed": false,
+                  "time": "04:19"
+                }
+              ]
+            },
+            {
+              "name": "EZ-Bar Skullcrushers",
+              "exerciseId": "ex_skull_crushers",
+              "sets": [
+                {
+                  "setNumber": 1,
+                  "weight": 20,
+                  "reps": 10,
+                  "completed": false,
+                  "time": "04:19"
+                },
+                {
+                  "setNumber": 2,
+                  "weight": 20,
+                  "reps": 10,
+                  "completed": false,
+                  "time": "04:19"
+                },
+                {
+                  "setNumber": 3,
+                  "weight": 20,
+                  "reps": 10,
+                  "completed": false,
+                  "time": "04:19"
                 }
               ]
             }
           ]
         }
       ],
-      "coachFeedback": null
+      "coachFeedback": null,
+      "autoClosedNote": "הדוח נסגר אוטומטית בחצות בסוף היום ונשמר במסד הנתונים."
+    },
+    {
+      "id": "client_1_2026-10-26",
+      "traineeId": "client_1",
+      "date": "2026-10-26",
+      "status": "auto_closed",
+      "createdAt": "2026-10-25T23:23:02.967Z",
+      "updatedAt": "2026-10-27T00:05:08.259Z",
+      "finalizedAt": "2026-10-26T23:59:59.000Z",
+      "metrics": {
+        "morningWeightKg": null,
+        "sleepHours": 7.5,
+        "sleepQuality": 8,
+        "waterMl": 2500,
+        "steps": 9000,
+        "energyLevel": 4,
+        "hungerLevel": 2,
+        "stressLevel": 2,
+        "digestion": "good",
+        "traineeNotes": ""
+      },
+      "nutrition": {
+        "totalCalories": 8260,
+        "totalProtein": 476,
+        "totalCarbs": 616,
+        "totalFat": 420,
+        "totalFiber": 30,
+        "totalSodium": 2100,
+        "targetCalories": 2250,
+        "targetProtein": 165,
+        "meals": [
+          {
+            "id": "1792970582329-x0q30q",
+            "loggedAt": "2026-10-25T23:23:02.329Z",
+            "time": "01:23",
+            "name": "BBB בורגר קלאסי 160 גרם בלחמנייה עם ירקות",
+            "amount": 1,
+            "unitName": "המבורגר שלם",
+            "calories": 590,
+            "protein": 34,
+            "carbs": 44,
+            "fat": 30,
+            "source": "BBB – הערכת מנה קלאסית: קציצה 160ג, לחמנייה, ירקות ורטבים בסיסיים"
+          },
+          {
+            "id": "1792970583257-xu5jbs",
+            "loggedAt": "2026-10-25T23:23:03.257Z",
+            "time": "01:23",
+            "name": "BBB בורגר קלאסי 160 גרם בלחמנייה עם ירקות",
+            "amount": 1,
+            "unitName": "המבורגר שלם",
+            "calories": 590,
+            "protein": 34,
+            "carbs": 44,
+            "fat": 30,
+            "source": "BBB – הערכת מנה קלאסית: קציצה 160ג, לחמנייה, ירקות ורטבים בסיסיים"
+          },
+          {
+            "id": "1792970583604-pw3v0k",
+            "loggedAt": "2026-10-25T23:23:03.604Z",
+            "time": "01:23",
+            "name": "BBB בורגר קלאסי 160 גרם בלחמנייה עם ירקות",
+            "amount": 1,
+            "unitName": "המבורגר שלם",
+            "calories": 590,
+            "protein": 34,
+            "carbs": 44,
+            "fat": 30,
+            "source": "BBB – הערכת מנה קלאסית: קציצה 160ג, לחמנייה, ירקות ורטבים בסיסיים"
+          },
+          {
+            "id": "1792970583855-6k5k0n",
+            "loggedAt": "2026-10-25T23:23:03.855Z",
+            "time": "01:23",
+            "name": "BBB בורגר קלאסי 160 גרם בלחמנייה עם ירקות",
+            "amount": 1,
+            "unitName": "המבורגר שלם",
+            "calories": 590,
+            "protein": 34,
+            "carbs": 44,
+            "fat": 30,
+            "source": "BBB – הערכת מנה קלאסית: קציצה 160ג, לחמנייה, ירקות ורטבים בסיסיים"
+          },
+          {
+            "id": "1792970584121-bthskd",
+            "loggedAt": "2026-10-25T23:23:04.121Z",
+            "time": "01:23",
+            "name": "BBB בורגר קלאסי 160 גרם בלחמנייה עם ירקות",
+            "amount": 1,
+            "unitName": "המבורגר שלם",
+            "calories": 590,
+            "protein": 34,
+            "carbs": 44,
+            "fat": 30,
+            "source": "BBB – הערכת מנה קלאסית: קציצה 160ג, לחמנייה, ירקות ורטבים בסיסיים"
+          },
+          {
+            "id": "1792970584365-sgzbxb",
+            "loggedAt": "2026-10-25T23:23:04.365Z",
+            "time": "01:23",
+            "name": "BBB בורגר קלאסי 160 גרם בלחמנייה עם ירקות",
+            "amount": 1,
+            "unitName": "המבורגר שלם",
+            "calories": 590,
+            "protein": 34,
+            "carbs": 44,
+            "fat": 30,
+            "source": "BBB – הערכת מנה קלאסית: קציצה 160ג, לחמנייה, ירקות ורטבים בסיסיים"
+          },
+          {
+            "id": "1792970584522-fhwg6a",
+            "loggedAt": "2026-10-25T23:23:04.522Z",
+            "time": "01:23",
+            "name": "BBB בורגר קלאסי 160 גרם בלחמנייה עם ירקות",
+            "amount": 1,
+            "unitName": "המבורגר שלם",
+            "calories": 590,
+            "protein": 34,
+            "carbs": 44,
+            "fat": 30,
+            "source": "BBB – הערכת מנה קלאסית: קציצה 160ג, לחמנייה, ירקות ורטבים בסיסיים"
+          },
+          {
+            "id": "1792970584704-8am3cg",
+            "loggedAt": "2026-10-25T23:23:04.704Z",
+            "time": "01:23",
+            "name": "BBB בורגר קלאסי 160 גרם בלחמנייה עם ירקות",
+            "amount": 1,
+            "unitName": "המבורגר שלם",
+            "calories": 590,
+            "protein": 34,
+            "carbs": 44,
+            "fat": 30,
+            "source": "BBB – הערכת מנה קלאסית: קציצה 160ג, לחמנייה, ירקות ורטבים בסיסיים"
+          },
+          {
+            "id": "1792970584873-f2gqde",
+            "loggedAt": "2026-10-25T23:23:04.872Z",
+            "time": "01:23",
+            "name": "BBB בורגר קלאסי 160 גרם בלחמנייה עם ירקות",
+            "amount": 1,
+            "unitName": "המבורגר שלם",
+            "calories": 590,
+            "protein": 34,
+            "carbs": 44,
+            "fat": 30,
+            "source": "BBB – הערכת מנה קלאסית: קציצה 160ג, לחמנייה, ירקות ורטבים בסיסיים"
+          },
+          {
+            "id": "1792970585070-g87zeo",
+            "loggedAt": "2026-10-25T23:23:05.070Z",
+            "time": "01:23",
+            "name": "BBB בורגר קלאסי 160 גרם בלחמנייה עם ירקות",
+            "amount": 1,
+            "unitName": "המבורגר שלם",
+            "calories": 590,
+            "protein": 34,
+            "carbs": 44,
+            "fat": 30,
+            "source": "BBB – הערכת מנה קלאסית: קציצה 160ג, לחמנייה, ירקות ורטבים בסיסיים"
+          },
+          {
+            "id": "1792970585239-7z0euo",
+            "loggedAt": "2026-10-25T23:23:05.238Z",
+            "time": "01:23",
+            "name": "BBB בורגר קלאסי 160 גרם בלחמנייה עם ירקות",
+            "amount": 1,
+            "unitName": "המבורגר שלם",
+            "calories": 590,
+            "protein": 34,
+            "carbs": 44,
+            "fat": 30,
+            "source": "BBB – הערכת מנה קלאסית: קציצה 160ג, לחמנייה, ירקות ורטבים בסיסיים"
+          },
+          {
+            "id": "1792970585452-yzxvww",
+            "loggedAt": "2026-10-25T23:23:05.451Z",
+            "time": "01:23",
+            "name": "BBB בורגר קלאסי 160 גרם בלחמנייה עם ירקות",
+            "amount": 1,
+            "unitName": "המבורגר שלם",
+            "calories": 590,
+            "protein": 34,
+            "carbs": 44,
+            "fat": 30,
+            "source": "BBB – הערכת מנה קלאסית: קציצה 160ג, לחמנייה, ירקות ורטבים בסיסיים"
+          },
+          {
+            "id": "1792970585606-cjtxli",
+            "loggedAt": "2026-10-25T23:23:05.605Z",
+            "time": "01:23",
+            "name": "BBB בורגר קלאסי 160 גרם בלחמנייה עם ירקות",
+            "amount": 1,
+            "unitName": "המבורגר שלם",
+            "calories": 590,
+            "protein": 34,
+            "carbs": 44,
+            "fat": 30,
+            "source": "BBB – הערכת מנה קלאסית: קציצה 160ג, לחמנייה, ירקות ורטבים בסיסיים"
+          },
+          {
+            "id": "1792970585813-gf3c20",
+            "loggedAt": "2026-10-25T23:23:05.813Z",
+            "time": "01:23",
+            "name": "BBB בורגר קלאסי 160 גרם בלחמנייה עם ירקות",
+            "amount": 1,
+            "unitName": "המבורגר שלם",
+            "calories": 590,
+            "protein": 34,
+            "carbs": 44,
+            "fat": 30,
+            "source": "BBB – הערכת מנה קלאסית: קציצה 160ג, לחמנייה, ירקות ורטבים בסיסיים"
+          }
+        ]
+      },
+      "workouts": [],
+      "coachFeedback": null,
+      "autoClosedNote": "הדוח נסגר אוטומטית בחצות בסוף היום ונשמר במסד הנתונים."
     }
   ]
 }

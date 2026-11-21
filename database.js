@@ -25,7 +25,11 @@ class FitPulseDatabase {
       trainees: [],
       dailyReports: {}, // Keyed by `${traineeId}_${date}`
       users: [],
-      auditLogs: []
+      auditLogs: [],
+      coachingRequests: [],
+      trainerships: [],
+      coachingPermissionRequests: [],
+      permissionScopes: []
     };
     this.init();
   }
@@ -129,6 +133,10 @@ class FitPulseDatabase {
           if (Array.isArray(parsed.auditLogs) && parsed.auditLogs.length) {
             this.data.auditLogs = parsed.auditLogs;
           }
+          if (Array.isArray(parsed.coachingRequests)) this.data.coachingRequests = parsed.coachingRequests;
+          if (Array.isArray(parsed.trainerships)) this.data.trainerships = parsed.trainerships;
+          if (Array.isArray(parsed.coachingPermissionRequests)) this.data.coachingPermissionRequests = parsed.coachingPermissionRequests;
+          if (Array.isArray(parsed.permissionScopes)) this.data.permissionScopes = parsed.permissionScopes;
         } catch (e) {}
       }
     }
@@ -144,7 +152,7 @@ class FitPulseDatabase {
   seedSystemUsers() {
     this.data.users = [
       { id: 'usr_mgr', userId: 'usr_mgr', name: 'מנהל מערכת ראשי', fullName: 'מנהל מערכת ראשי', email: 'manager@fitpulse.com', role: 'manager', isTrainer: true, status: 'active', approvalStatus: 'approved', createdAt: '2026-09-01T00:00:00.000Z' },
-      { id: 'usr_coach', userId: 'usr_coach', name: 'מאמן ראשי', fullName: 'מאמן ראשי', email: 'coach@fitpulse.com', role: 'coach', isTrainer: true, status: 'active', approvalStatus: 'approved', createdAt: '2026-09-01T00:00:00.000Z' },
+      { id: 'usr_coach', userId: 'usr_coach', name: 'מאמן ראשי', fullName: 'מאמן ראשי', email: 'coach@fitpulse.com', role: 'coach', isTrainer: true, status: 'active', approvalStatus: 'approved', isPublicVisible: true, specialty: 'אימון כושר ותזונת ספורט', createdAt: '2026-09-01T00:00:00.000Z' },
       { id: 'usr_c1', userId: 'usr_c1', name: 'דניאל כהן', fullName: 'דניאל כהן', email: 'daniel@fitpulse.com', role: 'trainee', isTrainer: false, traineeId: 'client_1', routine: 'Push-Pull-Legs 4D', status: 'active', approvalStatus: 'approved', createdAt: '2026-09-01T00:00:00.000Z' },
       { id: 'usr_c2', userId: 'usr_c2', name: 'שירה לוי', fullName: 'שירה לוי', email: 'shira@fitpulse.com', role: 'trainee', isTrainer: false, traineeId: 'client_2', routine: 'Upper / Lower 4D', status: 'active', approvalStatus: 'approved', createdAt: '2026-09-05T00:00:00.000Z' },
       { id: 'usr_c3', userId: 'usr_c3', name: 'רון אברהם', fullName: 'רון אברהם', email: 'ron@fitpulse.com', role: 'trainee', isTrainer: false, traineeId: 'client_3', routine: 'Full Body 3D', status: 'active', approvalStatus: 'approved', createdAt: '2026-09-10T00:00:00.000Z' },
@@ -1059,6 +1067,13 @@ class FitPulseDatabase {
     user.approvedAt = new Date().toISOString();
     user.approvedBy = managerId;
 
+    // If coach: provision self-training relation and ensure public visibility
+    if (user.isTrainer || user.role === 'coach') {
+      user.isPublicVisible = true;
+      user.specialty = user.specialty || 'אימון כושר ותזונת ספורט';
+      this.initSelfTrainership(user.id || user.userId);
+    }
+
     // If trainee: provision initial trainee folder if needed
     if (!user.isTrainer && user.role === 'trainee') {
       const traineeId = user.id || user.userId;
@@ -1149,10 +1164,478 @@ class FitPulseDatabase {
     }
     user.role = role;
     user.isTrainer = role === 'coach';
+    if (user.isTrainer) {
+      user.status = 'active';
+      user.approvalStatus = 'approved';
+      user.approved = true;
+      user.isPublicVisible = true;
+      user.isDiscoverable = true;
+      user.specialty = user.specialty || 'אימון כושר ותזונת ספורט';
+      this.initSelfTrainership(userId);
+    }
     this.save();
     this.logActivity('USER_ROLE_CHANGED', `שונה תפקיד משתמש ${userId} ל-${role}`, { userId, role });
     return user;
   }
+
+  initSelfTrainership(userId) {
+    if (!Array.isArray(this.data.trainerships)) this.data.trainerships = [];
+    const relationId = `${userId}_${userId}`;
+    const existing = this.data.trainerships.find(t => t.relationId === relationId);
+    if (!existing) {
+      this.data.trainerships.push({
+        relationId,
+        trainerId: userId,
+        traineeId: userId,
+        status: 'active',
+        permissions: {
+          canViewSleep: true,
+          canViewNutrition: true,
+          canViewWorkouts: true,
+          canViewDailyLogs: true
+        },
+        createdAt: new Date().toISOString()
+      });
+      this.save();
+    }
+  }
+
+  setCoachVisibility(userId, isPublicVisible) {
+    if (!Array.isArray(this.data.users)) this.data.users = [];
+    const user = this.data.users.find(u => u.id === userId || u.userId === userId);
+    if (!user) {
+      throw new Error('מאמן לא נמצא.');
+    }
+    user.isPublicVisible = Boolean(isPublicVisible);
+    return user;
+  }
+
+  getDiscoverableCoaches(searchQuery = '') {
+    if (!Array.isArray(this.data.users)) return [];
+    const query = String(searchQuery || '').trim().toLowerCase();
+    return this.data.users
+      .filter(u => {
+        const isCoach = u.role === 'coach' || u.isTrainer === true;
+        const isActive = u.status === 'active' || !u.status;
+        const notRejected = u.approvalStatus !== 'rejected' && u.status !== 'rejected' && u.status !== 'suspended';
+        const isVisible = u.isPublicVisible !== false;
+        return isCoach && isActive && notRejected && isVisible;
+      })
+      .map(u => ({
+        id: u.id || u.userId,
+        userId: u.id || u.userId,
+        name: u.fullName || u.name || 'מאמן',
+        displayName: u.fullName || u.name || 'מאמן',
+        email: u.email || '',
+        specialty: u.specialty || 'אימון כושר ותזונת ספורט',
+        isTrainer: true,
+        isPublicVisible: u.isPublicVisible !== false
+      }))
+      .filter(u => {
+        if (!query) return true;
+        const haystack = `${u.name} ${u.displayName} ${u.specialty} ${u.email}`.toLowerCase();
+        return haystack.includes(query);
+      });
+  }
+
+  createCoachingRequest({ traineeId, coachId, traineeDisplayName, coachDisplayName, initiatedBy = 'trainee' }) {
+    if (!traineeId || !coachId) throw new Error('מזהה מתאמן ומאמן נדרשים.');
+    if (traineeId === coachId) throw new Error('לא ניתן לשלוח בקשת חיבור לעצמך.');
+    if (!Array.isArray(this.data.coachingRequests)) this.data.coachingRequests = [];
+    if (!Array.isArray(this.data.trainerships)) this.data.trainerships = [];
+
+    // Check existing active relationship
+    const activeRel = this.data.trainerships.find(t =>
+      t.trainerId === coachId && t.traineeId === traineeId && t.status === 'active'
+    );
+    if (activeRel) {
+      throw new Error('אתם כבר מחוברים למאמן זה.');
+    }
+
+    // Check existing pending request
+    const pendingReq = this.data.coachingRequests.find(r =>
+      r.traineeId === traineeId && r.coachId === coachId && r.status === 'pending'
+    );
+    if (pendingReq) {
+      throw new Error('כבר נשלחה בקשת חיבור למאמן זה והיא ממתינה לאישור.');
+    }
+
+    const reqId = `${traineeId}_${coachId}`;
+    const newReq = {
+      id: reqId,
+      requestId: reqId,
+      traineeId,
+      coachId,
+      traineeDisplayName: traineeDisplayName || 'מתאמן',
+      coachDisplayName: coachDisplayName || 'מאמן',
+      initiatedBy,
+      status: 'pending',
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    };
+    this.data.coachingRequests.push(newReq);
+    this.save();
+    this.logActivity('COACH_CONNECTION_REQUESTED', `בקשת חיבור חדשה: ${traineeDisplayName} אל ${coachDisplayName}`, { traineeId, coachId });
+    return newReq;
+  }
+
+  getCoachingRequests({ traineeId, coachId } = {}) {
+    if (!Array.isArray(this.data.coachingRequests)) return [];
+    return this.data.coachingRequests.filter(r => {
+      if (traineeId && r.traineeId !== traineeId) return false;
+      if (coachId && r.coachId !== coachId) return false;
+      return true;
+    });
+  }
+
+  respondToCoachingRequest({ requestId, coachId, traineeId, accept, responderId }) {
+    if (!Array.isArray(this.data.coachingRequests)) this.data.coachingRequests = [];
+    if (!Array.isArray(this.data.trainerships)) this.data.trainerships = [];
+
+    let req = this.data.coachingRequests.find(r =>
+      (r.id === requestId || r.requestId === requestId || (r.traineeId === traineeId && r.coachId === coachId))
+    );
+    if (!req) {
+      req = {
+        id: requestId || `${traineeId}_${coachId}`,
+        requestId: requestId || `${traineeId}_${coachId}`,
+        coachId,
+        traineeId,
+        status: 'pending',
+        initiatedBy: 'trainee',
+        createdAt: new Date().toISOString()
+      };
+      this.data.coachingRequests.push(req);
+    }
+    const initiatedBy = req.initiatedBy || 'trainee';
+    const targetResponder = initiatedBy === 'coach' ? req.traineeId : req.coachId;
+    const isCoachOrManager = Array.isArray(this.data.users) && this.data.users.some(u => (u.id === responderId || u.userId === responderId) && (u.isTrainer || u.role === 'coach' || u.role === 'manager' || u.role === 'admin'));
+    if (responderId && responderId !== targetResponder && responderId !== req.coachId && responderId !== req.traineeId && responderId !== coachId && !isCoachOrManager) {
+      throw new Error('אין הרשאה להשיב לבקשת חיבור זו.');
+    }
+
+    req.status = accept ? 'accepted' : 'rejected';
+    req.updatedAt = new Date().toISOString();
+
+    let relation = null;
+    if (accept) {
+      const relId = `${req.coachId}_${req.traineeId}`;
+      relation = this.data.trainerships.find(t => t.trainerId === req.coachId && t.traineeId === req.traineeId);
+      if (!relation) {
+        relation = {
+          relationId: relId,
+          id: relId,
+          trainerId: req.coachId,
+          traineeId: req.traineeId,
+          status: 'active',
+          permissions: {
+            canViewSleep: false,
+            canViewNutrition: false,
+            canViewWorkouts: false,
+            canViewDailyLogs: false
+          },
+          createdAt: new Date().toISOString()
+        };
+        this.data.trainerships.push(relation);
+      } else {
+        relation.status = 'active';
+        relation.updatedAt = new Date().toISOString();
+      }
+    }
+
+    this.save();
+    this.logActivity('COACH_CONNECTION_RESPONDED', `בקשת חיבור עודכנה ל-${req.status}: מאמן ${req.coachId}, מתאמן ${req.traineeId}`, { requestId, accept });
+    return { success: true, request: req, relation };
+  }
+
+  createPermissionRequest({ coachId, traineeId, requestedCategories, coachDisplayName, traineeEmail }) {
+    if (!coachId || !traineeId) throw new Error('מזהה מאמן ומזהה מתאמן נדרשים.');
+    if (!Array.isArray(requestedCategories) || !requestedCategories.length) {
+      throw new Error('יש לבחור לפחות קטגוריית מידע אחת.');
+    }
+    const allowed = ['nutrition_logs', 'workout_history', 'body_metrics', 'sleep_logs', 'daily_reports'];
+    const validCategories = requestedCategories.filter(c => allowed.includes(c));
+    if (!validCategories.length) throw new Error('נבחרו קטגוריות הרשאה לא תקינות.');
+
+    if (!Array.isArray(this.data.coachingPermissionRequests)) this.data.coachingPermissionRequests = [];
+    const reqId = `${coachId}_${traineeId}`;
+    let req = this.data.coachingPermissionRequests.find(r => r.id === reqId || (r.coachId === coachId && r.traineeId === traineeId));
+    
+    // Check existing scope so already approved categories stay approved!
+    const existingScope = this.getPermissionScope({ coachId, traineeId });
+    const categoryStatuses = {};
+    validCategories.forEach(c => {
+      if (existingScope?.status === 'active' && existingScope.categories?.[c] === true) {
+        categoryStatuses[c] = 'approved';
+      } else {
+        categoryStatuses[c] = 'pending';
+      }
+    });
+
+    if (req) {
+      req.requestedCategories = Array.from(new Set([...(req.requestedCategories || []), ...validCategories]));
+      req.categoryStatuses = { ...(req.categoryStatuses || {}), ...categoryStatuses };
+      req.status = 'pending';
+      req.coachDisplayName = coachDisplayName || req.coachDisplayName || 'מאמן';
+      if (traineeEmail) req.traineeEmail = traineeEmail;
+      req.updatedAt = new Date().toISOString();
+    } else {
+      req = {
+        id: reqId,
+        requestId: reqId,
+        coachId,
+        traineeId,
+        traineeEmail: traineeEmail || null,
+        coachDisplayName: coachDisplayName || 'מאמן',
+        requestedCategories: validCategories,
+        categoryStatuses,
+        status: 'pending',
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString()
+      };
+      this.data.coachingPermissionRequests.push(req);
+    }
+    this.save();
+    this.logActivity('COACH_PERMISSION_REQUESTED', `בקשת הרשאות חדשה ממאמן ${coachId} למתאמן ${traineeId}`, { coachId, traineeId, categories: validCategories });
+    return req;
+  }
+
+  getPermissionRequests({ coachId, traineeId } = {}) {
+    if (!Array.isArray(this.data.coachingPermissionRequests)) return [];
+    const candidateIds = Array.isArray(traineeId)
+      ? traineeId
+      : (typeof traineeId === 'string' ? traineeId.split(',').map(s => s.trim()).filter(Boolean) : null);
+
+    return this.data.coachingPermissionRequests.filter(r => {
+      if (coachId && r.coachId !== coachId) return false;
+      if (candidateIds && candidateIds.length) {
+        const matchesTrainee = candidateIds.includes(r.traineeId);
+        const matchesEmail = r.traineeEmail && candidateIds.includes(r.traineeEmail);
+        if (!matchesTrainee && !matchesEmail) return false;
+      }
+      return true;
+    });
+  }
+
+  createCoachTask({ coachId, traineeId, type, title }) {
+    if (!Array.isArray(this.data.pendingTasks)) this.data.pendingTasks = [];
+    const task = {
+      id: 'task_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+      coachId,
+      traineeId,
+      type: type || 'custom',
+      title: title || 'משימת מאמן',
+      status: 'pending',
+      createdAt: new Date().toISOString()
+    };
+    this.data.pendingTasks.push(task);
+    this.save();
+    return task;
+  }
+
+  getPendingTasks({ traineeId, coachId } = {}) {
+    if (!Array.isArray(this.data.pendingTasks)) return [];
+    const candidateIds = Array.isArray(traineeId)
+      ? traineeId
+      : (typeof traineeId === 'string' ? traineeId.split(',').map(s => s.trim()).filter(Boolean) : null);
+
+    return this.data.pendingTasks.filter(t => {
+      if (t.status !== 'pending') return false;
+      if (coachId && t.coachId !== coachId) return false;
+      if (candidateIds && candidateIds.length && !candidateIds.includes(t.traineeId)) return false;
+      return true;
+    });
+  }
+
+  completeTask({ taskId, traineeId, type }) {
+    if (!Array.isArray(this.data.pendingTasks)) return null;
+    const candidateIds = Array.isArray(traineeId)
+      ? traineeId
+      : (typeof traineeId === 'string' ? traineeId.split(',').map(s => s.trim()).filter(Boolean) : null);
+
+    const task = this.data.pendingTasks.find(t => {
+      if (t.status !== 'pending') return false;
+      if (taskId && t.id !== taskId) return false;
+      if (type && t.type !== type) return false;
+      if (candidateIds && candidateIds.length && !candidateIds.includes(t.traineeId)) return false;
+      return true;
+    });
+
+    if (task) {
+      task.status = 'completed';
+      task.completedAt = new Date().toISOString();
+      this.save();
+      return task;
+    }
+    return null;
+  }
+
+  respondToPermissionRequest({ requestId, coachId, traineeId, categoryDecisions, responderId }) {
+    if (!Array.isArray(this.data.coachingPermissionRequests)) this.data.coachingPermissionRequests = [];
+    if (!Array.isArray(this.data.permissionScopes)) this.data.permissionScopes = [];
+
+    const scopeId = `${coachId}_${traineeId}`;
+    let req = this.data.coachingPermissionRequests.find(r =>
+      r.id === requestId || r.requestId === requestId || (r.coachId === coachId && r.traineeId === traineeId)
+    );
+
+    let scope = this.data.permissionScopes.find(s => s.id === scopeId || (s.coachId === coachId && s.traineeId === traineeId));
+    if (!scope) {
+      scope = {
+        id: scopeId,
+        scopeId,
+        coachId,
+        traineeId,
+        requestId: req ? req.id : scopeId,
+        categories: {
+          nutrition_logs: false,
+          workout_history: false,
+          body_metrics: false,
+          sleep_logs: false,
+          daily_reports: false
+        },
+        status: 'active',
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString()
+      };
+      this.data.permissionScopes.push(scope);
+    }
+
+    const allowed = ['nutrition_logs', 'workout_history', 'body_metrics', 'sleep_logs', 'daily_reports'];
+    if (Array.isArray(categoryDecisions)) {
+      allowed.forEach(cat => {
+        if (!req || !req.requestedCategories || req.requestedCategories.includes(cat)) {
+          scope.categories[cat] = categoryDecisions.includes(cat);
+          if (req && req.categoryStatuses) req.categoryStatuses[cat] = categoryDecisions.includes(cat) ? 'approved' : 'rejected';
+        }
+      });
+    } else if (categoryDecisions && typeof categoryDecisions === 'object') {
+      Object.entries(categoryDecisions).forEach(([cat, val]) => {
+        if (allowed.includes(cat)) {
+          const isApproved = val === true || val === 'approved' || val === 'true';
+          scope.categories[cat] = isApproved;
+          if (req) {
+            if (!req.categoryStatuses) req.categoryStatuses = {};
+            req.categoryStatuses[cat] = isApproved ? 'approved' : 'rejected';
+          }
+        }
+      });
+    }
+
+    scope.updatedAt = new Date().toISOString();
+    scope.status = 'active';
+
+    if (req) {
+      req.updatedAt = new Date().toISOString();
+      req.respondedAt = new Date().toISOString();
+      const anyApproved = Object.values(scope.categories).some(Boolean);
+      const allResolved = (req.requestedCategories || []).every(c => req.categoryStatuses?.[c] && req.categoryStatuses[c] !== 'pending');
+      req.status = anyApproved ? (allResolved ? 'accepted' : 'partially_accepted') : 'rejected';
+    }
+
+    this.save();
+    this.logActivity('COACH_PERMISSION_RESPONDED', `המתאמן השיב לבקשת הרשאות: מאמן ${coachId}, מתאמן ${traineeId}`, { coachId, traineeId, scope: scope.categories });
+    return { success: true, scope, request: req };
+  }
+
+  getPermissionScope({ coachId, traineeId }) {
+    if (!Array.isArray(this.data.permissionScopes)) return null;
+    const scope = this.data.permissionScopes.find(s => s.id === `${coachId}_${traineeId}` || (s.coachId === coachId && s.traineeId === traineeId));
+    return scope || null;
+  }
+
+  getNutritionGoal({ coachId, traineeId }) {
+    if (!Array.isArray(this.data.nutritionGoals)) return null;
+    const candidateIds = Array.isArray(traineeId)
+      ? traineeId
+      : (typeof traineeId === 'string' ? traineeId.split(',').map(s => s.trim()).filter(Boolean) : null);
+
+    const goal = this.data.nutritionGoals.find(g => {
+      if (candidateIds && candidateIds.length && !candidateIds.includes(g.traineeId)) return false;
+      if (coachId && g.trainerId && g.trainerId !== coachId) return false;
+      return true;
+    });
+    return goal || null;
+  }
+
+  saveNutritionGoal({ coachId, traineeId, targets }) {
+    if (!Array.isArray(this.data.nutritionGoals)) this.data.nutritionGoals = [];
+    const goalId = `${coachId}_${traineeId}`;
+    let goal = this.data.nutritionGoals.find(g => g.id === goalId || (g.trainerId === coachId && g.traineeId === traineeId));
+    const now = new Date().toISOString();
+    if (!goal) {
+      goal = {
+        id: goalId,
+        goalId,
+        trainerId: coachId,
+        traineeId,
+        targetCalories: Number(targets.targetCalories) || 2200,
+        targetProteinGrams: Number(targets.targetProteinGrams || targets.targetProtein) || 160,
+        targetCarbsGrams: Number(targets.targetCarbsGrams || targets.targetCarbs) || 250,
+        targetFatsGrams: Number(targets.targetFatsGrams || targets.targetFats) || 70,
+        startDate: now,
+        isActive: true,
+        updatedAt: now
+      };
+      this.data.nutritionGoals.push(goal);
+    } else {
+      goal.targetCalories = Number(targets.targetCalories) || goal.targetCalories;
+      goal.targetProteinGrams = Number(targets.targetProteinGrams || targets.targetProtein) || goal.targetProteinGrams;
+      goal.targetCarbsGrams = Number(targets.targetCarbsGrams || targets.targetCarbs) || goal.targetCarbsGrams;
+      goal.targetFatsGrams = Number(targets.targetFatsGrams || targets.targetFats) || goal.targetFatsGrams;
+      goal.isActive = true;
+      goal.updatedAt = now;
+    }
+    this.save();
+    return goal;
+  }
+
+  getWeeklyPlan({ coachId, traineeId }) {
+    if (!Array.isArray(this.data.workoutTemplates)) return [];
+    const candidateIds = Array.isArray(traineeId)
+      ? traineeId
+      : (typeof traineeId === 'string' ? traineeId.split(',').map(s => s.trim()).filter(Boolean) : null);
+
+    return this.data.workoutTemplates.filter(p => {
+      if (candidateIds && candidateIds.length && !candidateIds.includes(p.assignedToId)) return false;
+      if (coachId && p.creatorId && p.creatorId !== coachId) return false;
+      return true;
+    });
+  }
+
+  saveWeeklyPlan({ coachId, traineeId, plan }) {
+    if (!Array.isArray(this.data.workoutTemplates)) this.data.workoutTemplates = [];
+    const planId = plan.id || `coach_${Date.now()}`;
+    const now = new Date().toISOString();
+    let existing = this.data.workoutTemplates.find(p => p.id === planId);
+    if (!existing) {
+      existing = {
+        id: planId,
+        templateId: planId,
+        creatorId: coachId,
+        assignedToId: traineeId,
+        name: plan.name || 'אימון שבועי',
+        title: plan.name || plan.title || 'אימון שבועי',
+        description: plan.description || plan.subtitle || '',
+        scheduledDay: plan.scheduledDay ?? 0,
+        exercises: plan.exercises || [],
+        durationMinutes: plan.durationMinutes || 45,
+        createdAt: now,
+        updatedAt: now
+      };
+      this.data.workoutTemplates.push(existing);
+    } else {
+      existing.name = plan.name || existing.name;
+      existing.title = plan.name || plan.title || existing.title;
+      existing.description = plan.description ?? existing.description;
+      existing.scheduledDay = plan.scheduledDay ?? existing.scheduledDay;
+      existing.exercises = plan.exercises || existing.exercises;
+      existing.updatedAt = now;
+    }
+    this.save();
+    return existing;
+  }
+
 }
 
 module.exports = new FitPulseDatabase();

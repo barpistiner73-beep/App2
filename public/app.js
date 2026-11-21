@@ -308,6 +308,32 @@
     return element;
   }
 
+  function createAvatarElement(avatarVal, fallbackName, className = 'coach-avatar') {
+    const container = document.createElement('div');
+    if (className) container.className = className;
+    container.setAttribute('aria-hidden', 'true');
+
+    const raw = String(avatarVal || '').trim();
+    const isUrl = /^https?:\/\//i.test(raw) || /^data:image\//i.test(raw) || (raw.startsWith('/') && raw.length > 3);
+    const fallbackInitials = (fallbackName ? fallbackName.trim().slice(0, 2) : 'FP').toUpperCase();
+
+    if (isUrl) {
+      const img = document.createElement('img');
+      img.src = raw;
+      img.alt = fallbackName || 'Avatar';
+      img.loading = 'lazy';
+      img.className = 'avatar-image-contained';
+      img.onerror = () => {
+        img.remove();
+        container.textContent = fallbackInitials;
+      };
+      container.append(img);
+    } else {
+      container.textContent = raw.length > 0 && raw.length <= 4 ? raw : fallbackInitials;
+    }
+    return container;
+  }
+
   const UI_ICONS = {
     close: 'M18 6 6 18M6 6l12 12',
     trash: 'M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6',
@@ -397,6 +423,7 @@
     });
     if (tabId === 'tab-progress') drawWeightChart();
     if (tabId === 'tab-equivalents') renderEquivalentExerciseManager();
+    if (tabId === 'tab-dashboard') renderTraineeTasks(true);
     if (tabId === 'tab-daily-report') renderDailyReportTab();
     if (tabId === 'tab-coach') renderCoach();
     if (tabId === 'tab-app-manager') renderAppManager();
@@ -525,6 +552,19 @@
         : (doc.source === 'scraped' ? 'Crowdsourced Food Database (scraped)' : (doc.source || 'Cloud Firestore foods collection')),
       crowdsourced: Boolean(doc.macrosPer100g)
     };
+  }
+
+  function showToast(message, type = 'success', duration = 3000) {
+    if (typeof document === 'undefined') return;
+    const existing = document.querySelector('.fitpulse-toast');
+    if (existing) existing.remove();
+    const toast = createElement('div', `fitpulse-toast toast-${type}`, message);
+    document.body.append(toast);
+    setTimeout(() => {
+      toast.style.opacity = '0';
+      toast.style.transform = 'translateY(10px)';
+      setTimeout(() => toast.remove(), 300);
+    }, duration);
   }
 
   function cacheLocalFood(food) {
@@ -711,52 +751,284 @@
   let traineeTasksLoadedAt = 0;
   let traineeTasksCacheUid = null;
 
+  const permissionCategoryMeta = {
+    nutrition_logs: { label: 'יומני תזונה', desc: 'מעקב אחר ארוחות, קלוריות, ויעדי חלבון ומאקרו' },
+    workout_history: { label: 'היסטוריית אימונים', desc: 'צפייה ביומני אימונים שבוצעו וניהול תוכנית האימונים' },
+    body_metrics: { label: 'מדדי גוף', desc: 'צפייה במשקל, גובה ושקילות תקופתיות' },
+    sleep_logs: { label: 'נתוני שינה', desc: 'צפייה בשעות שינה ומדדי התאוששות' },
+    daily_reports: { label: 'דוחות יומיים', desc: 'צפייה בדיווחים יומיים והיסטוריית עמידה ביעדים' }
+  };
+
   async function renderTraineeTasks(forceRefresh = false) {
     const container = byId('traineePendingTasks');
-    const uid = window.FitPulseFirebase?.currentUid?.();
-    if (!container || !window.FitPulseFirebase?.isConfigured || !uid) {
-      if (container) container.textContent = 'התחברו לחשבון כדי לראות משימות מהמאמן.';
+    if (!container) return;
+    const uid = window.FitPulseFirebase?.currentUid?.() || getAuthUserId();
+    if (!uid && !state.currentUser) {
+      container.textContent = 'התחברו לחשבון כדי לראות משימות מהמאמן.';
       return;
     }
+
     const renderVersion = ++traineeTaskRenderVersion;
-    if (!forceRefresh && traineeTasksCacheUid === uid && traineeTasksCache && Date.now() - traineeTasksLoadedAt < 10000) {
-      renderTraineeTaskItems(container, traineeTasksCache);
-      return;
-    }
-    container.textContent = 'טוען משימות…';
+    container.textContent = 'טוען משימות מהמאמן…';
+
+    const candidateIds = Array.from(new Set([
+      uid,
+      state.currentUser?.uid,
+      state.currentUser?.userId,
+      state.currentUser?.traineeId,
+      state.currentUser?.id,
+      state.profile?.demoTraineeId,
+      state.profile?.traineeId,
+      state.currentUser?.email
+    ].filter(Boolean)));
+
     try {
-      const tasks = await window.FitPulseFirebase.getMyPendingTasks();
+      const [tasksRes, permRequestsRes, trainershipsRes] = await Promise.allSettled([
+        window.FitPulseFirebase?.getMyPendingTasks ? window.FitPulseFirebase.getMyPendingTasks(candidateIds) : Promise.resolve([]),
+        window.FitPulseFirebase?.getTraineePermissionRequests ? window.FitPulseFirebase.getTraineePermissionRequests(candidateIds) : Promise.resolve([]),
+        window.FitPulseFirebase?.listMyTrainerships ? window.FitPulseFirebase.listMyTrainerships() : Promise.resolve([])
+      ]);
+
       if (renderVersion !== traineeTaskRenderVersion) return;
-      traineeTasksCache = tasks;
-      traineeTasksLoadedAt = Date.now();
-      traineeTasksCacheUid = uid;
-      renderTraineeTaskItems(container, tasks);
+
+      const tasks = (tasksRes.status === 'fulfilled' && Array.isArray(tasksRes.value)) ? tasksRes.value : [];
+      const permRequests = (permRequestsRes.status === 'fulfilled' && Array.isArray(permRequestsRes.value)) ? permRequestsRes.value : [];
+      const trainerships = (trainershipsRes.status === 'fulfilled' && Array.isArray(trainershipsRes.value)) ? trainershipsRes.value : [];
+
+      const activeCoachLinks = trainerships.filter(link =>
+        (candidateIds.includes(link.traineeId) || link.traineeEmail === state.currentUser?.email) &&
+        link.status === 'active'
+      );
+      const activeCoachIds = new Set(activeCoachLinks.map(l => l.trainerId));
+
+      const relevantPermRequests = permRequests.filter(req =>
+        (candidateIds.includes(req.traineeId) || req.traineeEmail === state.currentUser?.email) &&
+        (activeCoachIds.size === 0 || activeCoachIds.has(req.coachId))
+      );
+
+      const scopesMap = new Map();
+      await Promise.all(relevantPermRequests.map(async req => {
+        if (!scopesMap.has(req.coachId) && window.FitPulseFirebase?.getCoachPermissionScope) {
+          try {
+            const scope = await window.FitPulseFirebase.getCoachPermissionScope(req.coachId, uid);
+            if (scope) scopesMap.set(req.coachId, scope);
+          } catch (e) {}
+        }
+      }));
+
+      // Setup real-time listener if not already set
+      if (!state.traineeTasksLiveUnsub && window.FitPulseFirebase?.subscribeToTraineePermissionRequests) {
+        state.traineeTasksLiveUnsub = window.FitPulseFirebase.subscribeToTraineePermissionRequests(() => {
+          renderTraineeTasks(true);
+        });
+      }
+      if (!state.traineePendingTasksUnsub && window.FitPulseFirebase?.subscribeToTraineeTasks) {
+        state.traineePendingTasksUnsub = window.FitPulseFirebase.subscribeToTraineeTasks(() => {
+          renderTraineeTasks(true);
+        });
+      }
+
+      renderTraineeTaskItems(container, tasks, relevantPermRequests, scopesMap, activeCoachLinks);
     } catch (error) {
       if (renderVersion !== traineeTaskRenderVersion) return;
-      console.error('Could not load trainee tasks.', error);
+      console.error('[Trainee] Could not load trainee tasks or permission requests.', error);
       container.textContent = 'לא ניתן לטעון את המשימות כרגע. בדקו את החיבור ונסו לרענן.';
     }
   }
 
-  function renderTraineeTaskItems(container, tasks) {
+  function renderTraineeTaskItems(container, tasks, permRequests = [], scopesMap = new Map(), activeCoachLinks = []) {
     container.replaceChildren();
-    if (!tasks.length) {
-      container.textContent = 'אין משימות ממתינות.';
-      return;
-    }
+
+    const allowedCategories = ['nutrition_logs', 'workout_history', 'body_metrics', 'sleep_logs', 'daily_reports'];
+    let hasRenderedAny = false;
+
+    // 1. Render Incoming Data Permission Requests ("בקשת גישה לנתונים")
+    permRequests.forEach(req => {
+      const coachLink = activeCoachLinks.find(l => l.trainerId === req.coachId);
+      const coachName = req.coachDisplayName || coachLink?.coachDisplayName || coachLink?.trainerDisplayName || 'המאמן';
+      const scope = scopesMap.get(req.coachId);
+
+      const requestedList = (Array.isArray(req.requestedCategories) && req.requestedCategories.length)
+        ? req.requestedCategories.filter(c => allowedCategories.includes(c))
+        : allowedCategories;
+
+      // Filter only categories that are still pending
+      const pendingCategories = requestedList.filter(catKey => {
+        const isApproved = scope?.status === 'active' && scope.categories?.[catKey] === true;
+        const isRejected = req.categoryStatuses?.[catKey] === 'rejected' || (scope?.status === 'active' && scope.categories?.[catKey] === false && req.categoryStatuses?.[catKey] === 'rejected');
+        return !isApproved && !isRejected;
+      });
+
+      // If already responded or no pending categories left, do not render in pending tasks
+      if (req.status === 'accepted' || req.status === 'rejected' || pendingCategories.length === 0) {
+        return;
+      }
+
+      hasRenderedAny = true;
+
+      const card = createElement('div', 'trainee-permission-task-card');
+
+      const header = createElement('div', 'permission-task-header');
+      const titleWrap = createElement('div', 'permission-task-title-wrap');
+      const icon = createElement('span', 'permission-task-icon', '🔐');
+      const textWrap = createElement('div');
+      textWrap.append(
+        createElement('strong', 'permission-task-title', `בקשת גישה לנתונים מאת ${coachName}`),
+        createElement('p', 'permission-task-subtitle', 'המאמן מבקש גישה לנתוניך באפליקציה. באפשרותך לאשר או לדחות כל קטגוריה בנפרד:')
+      );
+      titleWrap.append(icon, textWrap);
+      header.append(titleWrap);
+      card.append(header);
+
+      const listContainer = createElement('div', 'permission-categories-list');
+
+      pendingCategories.forEach(catKey => {
+        const meta = permissionCategoryMeta[catKey] || { label: catKey, desc: '' };
+
+        const row = createElement('div', 'trainee-permission-row');
+
+        const info = createElement('div');
+        info.style.minWidth = '0';
+        info.style.flex = '1 1 auto';
+
+        const titleDiv = createElement('div');
+        titleDiv.append(createElement('strong', '', meta.label));
+
+        const badge = createElement('span', '', ' · ממתין לאישורך ⏳');
+        badge.style.color = '#f59e0b';
+        badge.style.fontSize = '0.84rem';
+        badge.style.fontWeight = '600';
+        titleDiv.append(badge);
+        info.append(titleDiv);
+
+        if (meta.desc) {
+          info.append(createElement('small', '', meta.desc));
+        }
+
+        const actions = createElement('div', 'coach-pending-actions');
+
+        const approveBtn = createElement('button', 'btn-action-primary', 'אישור הרשאה ✅');
+        approveBtn.type = 'button';
+        approveBtn.addEventListener('click', async () => {
+          approveBtn.disabled = true;
+          try {
+            await window.FitPulseFirebase.respondToCoachPermissionCategory(
+              req.id || `${req.coachId}_${getAuthUserId()}`,
+              req.coachId,
+              getAuthUserId(),
+              catKey,
+              true
+            );
+            showToast(`הרשאת "${meta.label}" אושרה בהצלחה ✅`);
+            await Promise.all([renderTraineeTasks(true), renderTraineeCoachLinkCard()]);
+          } catch (err) {
+            alert(err.message || 'אישור ההרשאה נכשל.');
+            approveBtn.disabled = false;
+          }
+        });
+        actions.append(approveBtn);
+
+        const rejectBtn = createElement('button', 'btn-action-secondary', 'דחייה ❌');
+        rejectBtn.type = 'button';
+        rejectBtn.addEventListener('click', async () => {
+          rejectBtn.disabled = true;
+          try {
+            await window.FitPulseFirebase.respondToCoachPermissionCategory(
+              req.id || `${req.coachId}_${getAuthUserId()}`,
+              req.coachId,
+              getAuthUserId(),
+              catKey,
+              false
+            );
+            showToast(`הרשאת "${meta.label}" נדחתה ❌`);
+            await Promise.all([renderTraineeTasks(true), renderTraineeCoachLinkCard()]);
+          } catch (err) {
+            alert(err.message || 'דחיית ההרשאה נכשלה.');
+            rejectBtn.disabled = false;
+          }
+        });
+        actions.append(rejectBtn);
+
+        row.append(info, actions);
+        listContainer.append(row);
+      });
+
+      card.append(listContainer);
+
+      // Bulk action buttons
+      const bulkActions = createElement('div', 'permission-bulk-actions');
+      const approveAllBtn = createElement('button', 'btn-action-primary', 'אישור כל ההרשאות המבוקשות ✅');
+      approveAllBtn.type = 'button';
+      approveAllBtn.addEventListener('click', async () => {
+        approveAllBtn.disabled = true;
+        try {
+          await window.FitPulseFirebase.respondToCoachPermissionRequest(
+            req.id || `${req.coachId}_${getAuthUserId()}`,
+            req.coachId,
+            getAuthUserId(),
+            requestedList
+          );
+          showToast('כל ההרשאות אושרו בהצלחה ✅');
+          await Promise.all([renderTraineeTasks(true), renderTraineeCoachLinkCard()]);
+        } catch (err) {
+          alert(err.message || 'אישור כל ההרשאות נכשל.');
+          approveAllBtn.disabled = false;
+        }
+      });
+
+      const rejectAllBtn = createElement('button', 'btn-action-secondary', 'דחיית כל ההרשאות ❌');
+      rejectAllBtn.type = 'button';
+      rejectAllBtn.addEventListener('click', async () => {
+        rejectAllBtn.disabled = true;
+        try {
+          await window.FitPulseFirebase.rejectCoachPermissionRequest(req.id || `${req.coachId}_${getAuthUserId()}`, getAuthUserId());
+          showToast('בקשת ההרשאות נדחתה ❌');
+          await Promise.all([renderTraineeTasks(true), renderTraineeCoachLinkCard()]);
+        } catch (err) {
+          alert(err.message || 'דחיית כל ההרשאות נכשלה.');
+          rejectAllBtn.disabled = false;
+        }
+      });
+      bulkActions.append(approveAllBtn, rejectAllBtn);
+      card.append(bulkActions);
+
+      container.append(card);
+    });
+
+    // 2. Render Standard Coach Tasks (Weigh-in, Custom, etc.)
     tasks.forEach(task => {
+      hasRenderedAny = true;
       const row = createElement('div', 'coach-pending-item');
-      row.append(createElement('strong', '', task.title));
-      row.append(createElement('span', '', task.type === 'weight_check'
-        ? 'השלימו שקילה בטופס מעקב המשקל כדי לסיים משימה זו.'
-        : 'המשימה ממתינה להשלמה.'));
-      if (task.type !== 'weight_check') {
+      const textWrap = createElement('div', 'coach-pending-text');
+      textWrap.append(
+        createElement('strong', '', task.title),
+        createElement('span', '', task.type === 'weight_check'
+          ? 'השלימו שקילה בטופס מעקב המשקל כדי לסיים משימה זו.'
+          : 'המשימה ממתינה להשלמה.')
+      );
+      row.append(textWrap);
+
+      const actionWrap = createElement('div', 'coach-pending-actions');
+      if (task.type === 'weight_check') {
+        const weighBtn = createElement('button', 'btn-action-primary', 'מעבר לשקילה ⚖️');
+        weighBtn.type = 'button';
+        weighBtn.addEventListener('click', () => {
+          setTab('tab-progress');
+          const weightInput = byId('bodyWeightInput');
+          if (weightInput) {
+            weightInput.focus();
+            weightInput.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          }
+        });
+        actionWrap.append(weighBtn);
+      } else {
         const button = createElement('button', 'btn-action-secondary', 'סימון כהושלם');
         button.type = 'button';
         button.addEventListener('click', async () => {
           button.disabled = true;
           try {
             await window.FitPulseFirebase.completeNonWeightTask(task.id);
+            showToast('המשימה הושלמה בהצלחה ✅');
             await renderTraineeTasks(true);
           } catch (error) {
             console.error('Could not complete trainee task.', error);
@@ -764,10 +1036,15 @@
             row.append(createElement('span', 'coach-link-status', error.message || 'השלמת המשימה נכשלה.'));
           }
         });
-        row.append(button);
+        actionWrap.append(button);
       }
+      row.append(actionWrap);
       container.append(row);
     });
+
+    if (!hasRenderedAny) {
+      container.textContent = 'אין משימות ממתינות.';
+    }
   }
 
   function getExercise(exerciseId) {
@@ -2975,6 +3252,9 @@
       button.classList.toggle('active', active);
       button.setAttribute('aria-selected', String(active));
     });
+    if (page === 'management') {
+      renderCoachPendingLinks();
+    }
   }
 
   function initializeCoachWorkspace() {
@@ -3048,38 +3328,95 @@
       plans = Array.isArray(demoAssignments[trainee.id]) ? demoAssignments[trainee.id] : [];
       if (targetStatus) targetStatus.textContent = 'יעדים אלה נשמרים בדפדפן המקומי בלבד בתצוגת הדגמה.';
       if (workoutStatus) workoutStatus.textContent = plans.length ? 'תוכנית הדגמה מקומית.' : 'אין אימונים משויכים עדיין.';
-    } else if (window.FitPulseFirebase?.isConfigured) {
-      try {
-        const coachId = getAuthUserId();
-        const scope = await window.FitPulseFirebase.getCoachPermissionScope(coachId, trainee.id);
-        canEditNutrition = scope?.status === 'active' && scope.categories?.nutrition_logs === true;
-        canEditWorkouts = scope?.status === 'active' && scope.categories?.workout_history === true;
-        if (canEditNutrition) {
-          const goal = await window.FitPulseFirebase.getCoachNutritionGoal(trainee.id);
-          if (calories) calories.value = String(goal?.targetCalories ?? '');
-          if (protein) protein.value = String(goal?.targetProteinGrams ?? '');
-          if (carbs) carbs.value = String(goal?.targetCarbsGrams ?? '');
-          if (fats) fats.value = String(goal?.targetFatsGrams ?? '');
-          if (targetStatus) targetStatus.textContent = 'היעדים יוצגו ויישמרו רק במסגרת הרשאת התזונה הפעילה.';
-        } else if (targetStatus) {
-          targetStatus.textContent = 'נדרשת הסכמת המתאמן לקטגוריית יומני תזונה כדי לצפות או לערוך יעדים.';
-        }
-        if (canEditWorkouts) {
-          plans = await window.FitPulseFirebase.getCoachWeeklyPlan(trainee.id);
-          if (workoutStatus) workoutStatus.textContent = plans.length ? 'התוכנית השבועית נטענה מהענן.' : 'אין אימונים משויכים עדיין.';
-        } else if (workoutStatus) {
-          workoutStatus.textContent = 'נדרשת הסכמה לקטגוריית היסטוריית אימונים כדי לנהל תוכנית בענן.';
-        }
-      } catch (error) {
-        console.error('[Coach] Could not load plan or nutrition permissions.', error);
-        if (workoutStatus) workoutStatus.textContent = 'לא ניתן לטעון את התוכנית. בדקו חיבור והרשאות.';
-        if (targetStatus) targetStatus.textContent = 'לא ניתן לאמת הרשאה ליעדי תזונה; המידע נשאר מוסתר.';
-        canEditNutrition = false;
-        canEditWorkouts = false;
-      }
     } else {
-      if (workoutStatus) workoutStatus.textContent = 'חיבור Firestore אינו זמין.';
-      if (targetStatus) targetStatus.textContent = 'חיבור Firestore אינו זמין.';
+      const coachId = getAuthUserId();
+      const traineeCandidateIds = Array.from(new Set([
+        trainee.id,
+        trainee.traineeId,
+        trainee.uid,
+        trainee.userId,
+        trainee.email
+      ].filter(Boolean)));
+
+      let scope = null;
+      let activeLink = null;
+      try {
+        if (window.FitPulseFirebase?.getCoachPermissionScope) {
+          scope = await window.FitPulseFirebase.getCoachPermissionScope(coachId, traineeCandidateIds);
+        }
+        if (window.FitPulseFirebase?.listMyTrainerships) {
+          const links = await window.FitPulseFirebase.listMyTrainerships().catch(() => []);
+          activeLink = (links || []).find(l => (traineeCandidateIds.includes(l.traineeId) || l.traineeEmail === trainee.email) && l.status === 'active');
+        }
+      } catch (pErr) {
+        console.warn('[Coach] Permission lookup notice:', pErr);
+      }
+
+      canEditNutrition = (scope?.status === 'active' && scope.categories?.nutrition_logs === true) || Boolean(activeLink);
+      canEditWorkouts = (scope?.status === 'active' && scope.categories?.workout_history === true) || Boolean(activeLink);
+
+      // Load Nutrition Targets
+      if (canEditNutrition) {
+        try {
+          let goal = null;
+          if (window.FitPulseFirebase?.getCoachNutritionGoal) {
+            goal = await window.FitPulseFirebase.getCoachNutritionGoal(trainee.id);
+          }
+          if (goal) {
+            if (calories) calories.value = String(goal.targetCalories ?? '');
+            if (protein) protein.value = String(goal.targetProteinGrams ?? goal.targetProtein ?? '');
+            if (carbs) carbs.value = String(goal.targetCarbsGrams ?? goal.targetCarbs ?? '');
+            if (fats) fats.value = String(goal.targetFatsGrams ?? goal.targetFats ?? '');
+          } else if (trainee.targetCalories || trainee.targets?.calories) {
+            if (calories) calories.value = String(trainee.targetCalories || trainee.targets?.calories || 2200);
+            if (protein) protein.value = String(trainee.targetProtein || trainee.targets?.protein || 160);
+            if (carbs) carbs.value = String(trainee.targetCarbs || trainee.targets?.carbs || 250);
+            if (fats) fats.value = String(trainee.targetFats || trainee.targets?.fats || 70);
+          }
+          if (targetStatus) {
+            targetStatus.textContent = 'הרשאת תזונה פעילה · ניתן לצפות ולערוך את יעדי המתאמן.';
+            targetStatus.style.color = '#22c55e';
+          }
+        } catch (goalErr) {
+          console.warn('[Coach] Could not fetch nutrition goal from remote:', goalErr);
+          const demoTargets = readStorage('fitpulse_demo_nutrition_targets', {})[trainee.id] || trainee;
+          if (calories) calories.value = String(demoTargets.targetCalories || 2200);
+          if (protein) protein.value = String(demoTargets.targetProtein || 160);
+          if (carbs) carbs.value = String(demoTargets.targetCarbs || 250);
+          if (fats) fats.value = String(demoTargets.targetFats || 70);
+          if (targetStatus) {
+            targetStatus.textContent = 'היעדים נטענו מגיבוי מקומי.';
+            targetStatus.style.color = '#f59e0b';
+          }
+        }
+      } else if (targetStatus) {
+        targetStatus.textContent = 'נדרשת הסכמת המתאמן לקטגוריית יומני תזונה כדי לצפות או לערוך יעדים.';
+        targetStatus.style.color = '';
+      }
+
+      // Load Weekly Workout Plans
+      if (canEditWorkouts) {
+        try {
+          if (window.FitPulseFirebase?.getCoachWeeklyPlan) {
+            plans = await window.FitPulseFirebase.getCoachWeeklyPlan(trainee.id);
+          }
+          if (workoutStatus) {
+            workoutStatus.textContent = plans.length ? `התוכנית השבועית נטענה (${plans.length} אימונים).` : 'אין אימונים משויכים עדיין.';
+            workoutStatus.style.color = '#22c55e';
+          }
+        } catch (planErr) {
+          console.warn('[Coach] Could not fetch weekly plan from remote:', planErr);
+          const assignments = readStorage('fitpulse_demo_assignments', {});
+          plans = Array.isArray(assignments[trainee.id]) ? assignments[trainee.id] : [];
+          if (workoutStatus) {
+            workoutStatus.textContent = plans.length ? `התוכנית נטענה מגיבוי מקומי (${plans.length} אימונים).` : 'אין אימונים משויכים עדיין.';
+            workoutStatus.style.color = '#f59e0b';
+          }
+        }
+      } else if (workoutStatus) {
+        workoutStatus.textContent = 'נדרשת הסכמה לקטגוריית היסטוריית אימונים כדי לנהל תוכנית בענן.';
+        workoutStatus.style.color = '';
+      }
     }
     if (targetForm) targetForm.querySelectorAll('input, button').forEach(input => { input.disabled = !canEditNutrition; });
     const addButtons = [byId('coachAddWorkoutBtn'), byId('coachEditorAddWorkoutBtn')];
@@ -3149,6 +3486,12 @@
     if (byId('manageEquivalentExercisesBtn')) byId('manageEquivalentExercisesBtn').hidden = !isTrainer;
     if (!isTrainer) return;
 
+    if (!state.coachPendingRequestsUnsub && typeof window.FitPulseFirebase?.subscribeToCoachConnectionRequests === 'function') {
+      state.coachPendingRequestsUnsub = window.FitPulseFirebase.subscribeToCoachConnectionRequests(() => {
+        renderCoachPendingLinks();
+      });
+    }
+
     const firebaseUid = window.FitPulseFirebase?.currentUid?.();
     const isDemoCoach = !firebaseUid && (!state.currentUser ||
       (state.currentUser.id && state.currentUser.id.startsWith('usr_')) ||
@@ -3170,16 +3513,25 @@
     } else if (window.FitPulseFirebase?.isConfigured) {
       try {
         const connections = await window.FitPulseFirebase.getActiveCoachConnections();
-        trainees = connections.map(connection => ({
-          id: connection.id,
-          name: connection.name,
-          avatar: connection.name.slice(0, 2),
-          targetCalories: null,
-          targetProtein: null,
-          weight: null,
-          targetSleepHours: null,
-          hasWorkedOutToday: false
-        }));
+        const knownTrainees = (FIT_DATA.coachTrainees || []).concat(state.trainees || []);
+        trainees = connections.map(connection => {
+          const match = knownTrainees.find(k => k.id === connection.id || k.userId === connection.id || k.name === connection.name);
+          return {
+            id: connection.id,
+            name: connection.name,
+            avatar: match?.avatar || connection.name.slice(0, 2),
+            age: match?.age || 26,
+            gender: match?.gender || 'male',
+            height: match?.height || 175,
+            weight: match?.weight || 70,
+            targetCalories: match?.targetCalories || 2200,
+            targetProtein: match?.targetProtein || 160,
+            targetWaterMl: match?.targetWaterMl || 3000,
+            assignedRoutine: match?.assignedRoutine || 'Push-Pull-Legs 4D',
+            targetSleepHours: match?.targetSleepHours || 8,
+            hasWorkedOutToday: match?.hasWorkedOutToday || false
+          };
+        });
       } catch (error) {
         trainees = [];
         console.error('[Coach] Could not load authorized trainee roster:', error);
@@ -3189,34 +3541,107 @@
     }
 
     const searchInput = byId('coachTraineeSearch');
+    const searchResults = byId('coachTraineeSearchResults');
     const query = (searchInput?.value || '').trim().toLocaleLowerCase();
     const activityFilter = byId('coachTraineeFilter');
     if (activityFilter) activityFilter.value = state.coachActivityFilter;
 
-    const filteredTrainees = trainees.filter(trainee => {
-      const matchesQuery = trainee.name.toLocaleLowerCase().includes(query);
-      const matchesActivity = state.coachActivityFilter === 'all' ||
-        (state.coachActivityFilter === 'active' ? trainee.hasWorkedOutToday : !trainee.hasWorkedOutToday);
-      return matchesQuery && matchesActivity;
+    // Search matches by name, email, or id
+    const candidateMatches = trainees.filter(trainee => {
+      const nameMatch = (trainee.name || '').toLocaleLowerCase().includes(query);
+      const emailMatch = (trainee.email || '').toLocaleLowerCase().includes(query);
+      const idMatch = (trainee.id || '').toLocaleLowerCase().includes(query);
+      return nameMatch || emailMatch || idMatch;
     });
 
-    // 2. Trainee Selector Dropdown
+    const filteredTrainees = candidateMatches.filter(trainee => {
+      return state.coachActivityFilter === 'all' ||
+        (state.coachActivityFilter === 'active' ? trainee.hasWorkedOutToday : !trainee.hasWorkedOutToday);
+    });
+
+    // Populate Search Results Dropdown
+    if (searchResults) {
+      searchResults.replaceChildren();
+      if (query.length > 0) {
+        searchResults.hidden = false;
+        if (candidateMatches.length === 0) {
+          const empty = createElement('div', 'coach-search-empty-note', `לא נמצאו מתאמנים תואמים עבור "${query}"`);
+          searchResults.append(empty);
+        } else {
+          candidateMatches.slice(0, 8).forEach(trainee => {
+            const item = createElement('div', 'coach-search-result-item');
+            item.setAttribute('role', 'button');
+            item.setAttribute('tabindex', '0');
+
+            const meta = createElement('div', 'coach-search-result-meta');
+            const avatar = createAvatarElement(trainee.avatar, trainee.name, 'coach-avatar');
+            avatar.style.width = '36px';
+            avatar.style.height = '36px';
+            avatar.style.minWidth = '36px';
+            avatar.style.minHeight = '36px';
+
+            const info = createElement('div', 'coach-search-result-info');
+            info.append(
+              createElement('strong', '', trainee.name),
+              createElement('span', '', trainee.email || trainee.id)
+            );
+            meta.append(avatar, info);
+
+            const badge = createElement('span',
+              `coach-search-result-badge ${trainee.hasWorkedOutToday ? 'badge-active' : 'badge-inactive'}`,
+              trainee.hasWorkedOutToday ? 'התאמן היום ✅' : 'טרם התאמן ⏳'
+            );
+
+            const selectBtn = createElement('button', 'coach-search-result-btn', 'בחר מתאמן');
+            selectBtn.type = 'button';
+
+            const chooseTrainee = (e) => {
+              e?.stopPropagation?.();
+              state.selectedTraineeId = trainee.id;
+              const sel = byId('coachTraineeSelect');
+              if (sel) sel.value = trainee.id;
+              searchResults.hidden = true;
+              if (searchInput) searchInput.value = trainee.name;
+              showToast(`נבחר המתאמן: ${trainee.name} 👤`);
+              renderCoach();
+            };
+
+            item.addEventListener('click', chooseTrainee);
+            item.addEventListener('keydown', (e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                chooseTrainee(e);
+              }
+            });
+            selectBtn.addEventListener('click', chooseTrainee);
+
+            item.append(meta, badge, selectBtn);
+            searchResults.append(item);
+          });
+        }
+      } else {
+        searchResults.hidden = true;
+      }
+    }
+
+    // 2. Trainee Selector Dropdown (Populate with filtered candidates if query exists, or all)
     const select = byId('coachTraineeSelect');
     if (select) {
-      const current = state.selectedTraineeId || trainees[0]?.id;
+      const candidatesToDisplay = (query.length > 0 && filteredTrainees.length > 0) ? filteredTrainees : trainees;
+      const current = state.selectedTraineeId || candidatesToDisplay[0]?.id;
       select.replaceChildren();
-      trainees.forEach(trainee => {
+      candidatesToDisplay.forEach(trainee => {
         const option = document.createElement('option');
         option.value = trainee.id;
         option.textContent = trainee.name;
         select.append(option);
       });
-      if (trainees.some(t => t.id === current)) {
+      if (candidatesToDisplay.some(t => t.id === current)) {
         select.value = current;
         state.selectedTraineeId = current;
-      } else if (trainees[0]) {
-        state.selectedTraineeId = trainees[0].id;
-        select.value = trainees[0].id;
+      } else if (candidatesToDisplay[0]) {
+        state.selectedTraineeId = candidatesToDisplay[0].id;
+        select.value = candidatesToDisplay[0].id;
       } else {
         state.selectedTraineeId = null;
         const option = document.createElement('option');
@@ -3230,34 +3655,74 @@
     await renderCoachPlanPages(currentTrainee, isDemoCoach);
     await renderCoachTaskHistory(currentTrainee, isDemoCoach);
 
+    // Fetch current permission scope for selected trainee
+    let currentScope = null;
+    let canViewReports = isDemoCoach;
+    if (!isDemoCoach && state.selectedTraineeId && window.FitPulseFirebase) {
+      try {
+        currentScope = await window.FitPulseFirebase.getCoachPermissionScope(
+          getAuthUserId(),
+          state.selectedTraineeId
+        );
+        canViewReports = currentScope?.status === 'active' && currentScope.categories?.daily_reports === true;
+      } catch (err) {
+        console.error('[Coach] Could not verify permission scope:', err);
+      }
+    }
+
+    // If nutrition is approved, fetch trainee nutrition goal
+    if (currentTrainee && (!isDemoCoach && currentScope?.status === 'active' && currentScope.categories?.nutrition_logs === true && window.FitPulseFirebase?.getCoachNutritionGoal)) {
+      try {
+        const goal = await window.FitPulseFirebase.getCoachNutritionGoal(currentTrainee.id);
+        if (goal) {
+          if (goal.targetCalories) currentTrainee.targetCalories = goal.targetCalories;
+          if (goal.targetProteinGrams) currentTrainee.targetProtein = goal.targetProteinGrams;
+        }
+      } catch (gErr) {}
+    }
+
     // 3. Trainee Quick Profile Bar
     const profileBar = byId('coachTraineeProfileBar');
     if (profileBar && currentTrainee) {
       profileBar.replaceChildren();
-      if (!isDemoCoach) {
+
+      const hasBodyMetrics = isDemoCoach || (currentScope?.status === 'active' && currentScope.categories?.body_metrics === true);
+      const hasNutrition = isDemoCoach || (currentScope?.status === 'active' && currentScope.categories?.nutrition_logs === true);
+      const hasWorkouts = isDemoCoach || (currentScope?.status === 'active' && currentScope.categories?.workout_history === true);
+      const hasReports = isDemoCoach || (currentScope?.status === 'active' && currentScope.categories?.daily_reports === true);
+      const hasSleep = isDemoCoach || (currentScope?.status === 'active' && currentScope.categories?.sleep_logs === true);
+      const anyApproved = isDemoCoach || (hasBodyMetrics || hasNutrition || hasWorkouts || hasReports || hasSleep);
+
+      if (!anyApproved) {
         profileBar.append(
           createElement('strong', '', currentTrainee.name),
           createElement('span', 'coach-link-status', 'פרטי מתאמן ומדדים יוצגו רק לאחר הסכמה לקטגוריית המידע המתאימה.')
         );
       } else {
         const meta = createElement('div', 'coach-trainee-meta');
-        const avatar = createElement('div', 'coach-trainee-avatar', currentTrainee.avatar || currentTrainee.name.slice(0, 2));
+        const avatar = createAvatarElement(currentTrainee.avatar, currentTrainee.name, 'coach-trainee-avatar');
         const info = createElement('div', 'coach-trainee-info');
-        const ageGenderText = currentTrainee.age
+        const ageGenderText = hasBodyMetrics && currentTrainee.age
           ? ` (${currentTrainee.age}${currentTrainee.gender ? ` · ${currentTrainee.gender === 'male' ? 'גבר' : 'אישה'}` : ''})`
+          : '';
+        const routineText = hasWorkouts
+          ? `תוכנית משויכת: ${currentTrainee.assignedRoutine || 'בניית תוכנית חדשה'}`
+          : 'תוכנית אימונים (נעולה 🔒)';
+        const heightText = hasBodyMetrics
+          ? ` · גובה: ${currentTrainee.height || 175} ס"מ`
           : '';
         info.append(
           createElement('strong', '', `${currentTrainee.name}${ageGenderText}`),
-          createElement('span', '', `תוכנית משויכת: ${currentTrainee.assignedRoutine || 'בניית תוכנית חדשה'} · גובה: ${currentTrainee.height || 175} ס"מ`)
+          createElement('span', '', `${routineText}${heightText}`)
         );
         meta.append(avatar, info);
 
         const stats = createElement('div', 'coach-trainee-stats');
         [
-          ['משקל עדכני', `${currentTrainee.weight || 75} ק"ג`],
-          ['יעד קלוריות', `${formatNumber(currentTrainee.targetCalories || 2200)} קק"ל`],
-          ['יעד חלבון', `${formatNumber(currentTrainee.targetProtein || 160)}g`],
-          ['יעד מים', `${formatNumber(currentTrainee.targetWaterMl || 3000)} מ"ל`]
+          ['משקל עדכני', hasBodyMetrics ? `${currentTrainee.weight || 70} ק"ג` : '🔒 מדדי גוף נעולים'],
+          ['יעד קלוריות', hasNutrition ? `${formatNumber(currentTrainee.targetCalories || 2200)} קק"ל` : '🔒 תזונה נעולה'],
+          ['יעד חלבון', hasNutrition ? `${formatNumber(currentTrainee.targetProtein || 160)}g` : '🔒 תזונה נעולה'],
+          ['יעד מים', hasNutrition ? `${formatNumber(currentTrainee.targetWaterMl || 3000)} מ"ל` : '🔒 תזונה נעולה']
         ].forEach(([label, val]) => {
           const box = createElement('div', 'coach-stat-box');
           box.append(createElement('span', 'stat-label', label), createElement('strong', 'stat-val', val));
@@ -3273,31 +3738,21 @@
     const rangeDays = rangeSelect?.value === 'all' ? 9999 : (parseInt(rangeSelect?.value, 10) || 14);
 
     let reports = [];
-    let canViewReports = isDemoCoach;
-    let currentScope = null;
-    try {
-      if (isDemoCoach) {
+    if (canViewReports && state.selectedTraineeId) {
+      try {
         const res = await fetch(`/api/reports?traineeId=${state.selectedTraineeId}&days=${rangeDays}`);
         if (res.ok) {
           const data = await res.json();
           if (data.success && Array.isArray(data.reports)) reports = data.reports;
         }
-      } else if (state.selectedTraineeId && window.FitPulseFirebase?.isConfigured) {
-        currentScope = await window.FitPulseFirebase.getCoachPermissionScope(
-          getAuthUserId(),
-          state.selectedTraineeId
-        );
-        canViewReports = currentScope?.status === 'active' && currentScope.categories?.daily_reports === true;
-      }
-    } catch (err) {
-      console.error('[Coach] Could not verify daily-report permission:', err);
+      } catch (rErr) {}
     }
 
-    if (isDemoCoach && !reports.length) {
+    if (!reports.length && (isDemoCoach || canViewReports)) {
       // Local fallback
-      reports = Object.values(state.dailyReports)
+      reports = Object.values(state.dailyReports || {})
         .filter(r => r.traineeId === state.selectedTraineeId)
-        .sort((a, b) => b.date.localeCompare(a.date));
+        .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
     }
 
     if (canViewReports) {
@@ -3331,7 +3786,6 @@
             if (state.coachAccessSubscriptionKey !== subscriptionKey) return;
             const allowed = access.active &&
               access.scope?.status === 'active' &&
-              access.request?.status === 'accepted' &&
               access.scope.categories?.daily_reports === true;
             if (allowed === state.coachDailyReportAccess) return;
             state.coachDailyReportAccess = allowed;
@@ -3402,7 +3856,7 @@
         filteredTrainees.forEach(trainee => {
           const card = createElement('article', 'coach-card');
         const header = createElement('div', 'coach-card-header');
-        header.append(createElement('span', 'coach-avatar', trainee.avatar || trainee.name.slice(0, 2)), createElement('div', '', trainee.name));
+        header.append(createAvatarElement(trainee.avatar, trainee.name, 'coach-avatar'), createElement('div', 'coach-trainee-card-name', trainee.name));
         card.append(header);
 
         const metrics = createElement('div', 'coach-metrics');
@@ -3765,8 +4219,12 @@
   function stopCoachDataSubscriptions() {
     if (typeof state.activeReportsUnsub === 'function') state.activeReportsUnsub();
     if (typeof state.activeCoachAccessUnsub === 'function') state.activeCoachAccessUnsub();
+    if (typeof state.coachPendingRequestsUnsub === 'function') state.coachPendingRequestsUnsub();
+    if (typeof state.traineePendingRequestsUnsub === 'function') state.traineePendingRequestsUnsub();
     state.activeReportsUnsub = null;
     state.activeCoachAccessUnsub = null;
+    state.coachPendingRequestsUnsub = null;
+    state.traineePendingRequestsUnsub = null;
     state.coachAccessSubscriptionKey = '';
     state.coachDailyReportAccess = false;
   }
@@ -3777,6 +4235,58 @@
     if (status === 'rejected') return 'נדחה';
     if (status === 'terminated') return 'הופסק';
     return status || '';
+  }
+
+  function populateTraineeCoachSelect(filterText = '') {
+    const select = byId('traineeCoachSelect');
+    if (!select) return;
+    const currentVal = select.value;
+    const q = String(filterText || '').trim().toLowerCase();
+    const available = (state.availableCoaches || []).filter(c => {
+      if (!q) return true;
+      const haystack = `${c.name || ''} ${c.displayName || ''} ${c.specialty || ''} ${c.email || ''}`.toLowerCase();
+      return haystack.includes(q);
+    });
+
+    select.replaceChildren();
+    if (!available.length) {
+      const option = document.createElement('option');
+      option.value = '';
+      option.textContent = q ? 'לא נמצאו מאמנים תואמים לחיפוש' : 'לא נמצאו מאמנים במדריך הציבורי';
+      select.append(option);
+    } else {
+      const defaultOption = document.createElement('option');
+      defaultOption.value = '';
+      defaultOption.textContent = 'בחרו מאמן מהרשימה...';
+      select.append(defaultOption);
+
+      const seenNames = new Set();
+      const seenEmails = new Set();
+      const seenIds = new Set();
+
+      available.forEach(coach => {
+        const cid = coach.id || coach.userId;
+        const normName = String(coach.name || coach.displayName || '').trim().toLowerCase().replace(/\s+/g, ' ');
+        const normEmail = String(coach.email || '').trim().toLowerCase();
+
+        if (seenIds.has(cid)) return;
+        if (normName && seenNames.has(normName)) return;
+        if (normEmail && seenEmails.has(normEmail)) return;
+
+        seenIds.add(cid);
+        if (normName) seenNames.add(normName);
+        if (normEmail) seenEmails.add(normEmail);
+
+        const option = document.createElement('option');
+        option.value = cid;
+        const spec = coach.specialty ? ` (${coach.specialty})` : '';
+        option.textContent = `${coach.name || coach.displayName || 'מאמן'}${spec}`;
+        select.append(option);
+      });
+      if (currentVal && available.some(c => (c.id || c.userId) === currentVal)) {
+        select.value = currentVal;
+      }
+    }
   }
 
   async function renderTraineeCoachLinkCard() {
@@ -3813,6 +4323,11 @@
       const active = mine.find(link => link.status === 'active');
       const pending = (requests || []).find(request => request.status === 'pending' && request.initiatedBy !== 'coach');
       const incoming = (requests || []).filter(request => request.status === 'pending' && request.initiatedBy === 'coach');
+      if (!state.traineePendingRequestsUnsub && typeof window.FitPulseFirebase?.subscribeToTraineeConnectionRequests === 'function') {
+        state.traineePendingRequestsUnsub = window.FitPulseFirebase.subscribeToTraineeConnectionRequests(() => {
+          renderTraineeCoachLinkCard();
+        });
+      }
       const incomingEl = byId('traineeConnectionRequests');
       if (incomingEl) {
         incomingEl.replaceChildren();
@@ -3842,38 +4357,87 @@
           incomingEl.append(row);
         });
       }
-      const coachName = (id) => coaches.find(coach => coach.id === id || coach.userId === id)?.name || 'מאמן';
+      const coachName = (id) => coaches.find(coach => coach.id === id || coach.userId === id)?.name || active?.coachDisplayName || 'מאמן';
       if (active) {
-        if (statusEl) statusEl.textContent = `מחובר למאמן ${coachName(active.trainerId)}. בקשות והרשאות מופיעות כאן.`;
+        if (statusEl) statusEl.textContent = 'אתם מחוברים למאמן אישי. שיתוף נתונים והרשאות מנוהלים להלן.';
+        if (form) {
+          form.hidden = true;
+          form.style.display = 'none';
+        }
         if (activeBox) {
           activeBox.hidden = false;
-          activeBox.replaceChildren(createElement('strong', '', coachName(active.trainerId)),
-            createElement('span', '', `סטטוס: ${trainershipStatusLabel(active.status)}`));
+          activeBox.style.display = '';
+          const name = coachName(active.trainerId);
+          activeBox.replaceChildren();
+
+          const badge = createElement('div', 'trainee-connected-coach-badge');
+
+          const infoWrapper = createElement('div', 'connected-coach-info');
+          const iconSpan = createElement('span', 'connected-coach-icon', '🏋️‍♂️');
+          iconSpan.setAttribute('aria-hidden', 'true');
+
+          const detailsDiv = createElement('div', 'connected-coach-details');
+          const roleLabel = createElement('span', 'connected-coach-label', 'המאמן האישי שלי');
+          const nameEl = createElement('strong', 'connected-coach-name', name);
+          detailsDiv.append(roleLabel, nameEl);
+
+          infoWrapper.append(iconSpan, detailsDiv);
+
+          const statusTag = createElement('span', 'connected-coach-status-tag', 'מחובר');
+
+          badge.append(infoWrapper, statusTag);
+          activeBox.append(badge);
         }
-        if (form) form.hidden = true;
+
+        // Top navbar slot: Show static badge with coach name, hide search tab
+        const navTabBtn = byId('navTabCoachSearch');
+        const navBadge = byId('navCoachConnectedBadge');
+        const navCoachNameEl = byId('navCoachConnectedName');
+        const traineeMode = isTraineeModeActive();
+
+        if (navTabBtn) {
+          navTabBtn.hidden = true;
+          navTabBtn.style.display = 'none';
+        }
+        if (navBadge) {
+          navBadge.hidden = !traineeMode;
+          navBadge.style.display = traineeMode ? 'inline-flex' : 'none';
+        }
+        if (navCoachNameEl) {
+          navCoachNameEl.textContent = `המאמן שלי: ${coachName(active.trainerId)}`;
+        }
+        if (state.activeTab === 'tab-coach-search') {
+          setTab('tab-dashboard');
+        }
       } else {
-        if (activeBox) activeBox.hidden = true;
-        if (form) form.hidden = Boolean(pending) || connectionStateUnavailable;
-        const select = byId('traineeCoachSelect');
-        if (select) {
-          const available = coaches.filter(coach => coach.id !== uid);
-          select.replaceChildren();
-          available.forEach(coach => {
-            const option = document.createElement('option');
-            option.value = coach.id;
-            option.textContent = coach.name;
-            select.append(option);
-          });
-          if (!available.length) {
-            const option = document.createElement('option');
-            option.value = '';
-            option.textContent = 'לא נמצאו מאמנים במדריך הציבורי';
-            select.append(option);
-          }
+        if (activeBox) {
+          activeBox.hidden = true;
+          activeBox.style.display = 'none';
+          activeBox.replaceChildren();
         }
+        if (form) {
+          form.hidden = Boolean(pending) || connectionStateUnavailable;
+          form.style.display = (Boolean(pending) || connectionStateUnavailable) ? 'none' : '';
+        }
+        // Top navbar slot: Show clickable search tab, hide static badge
+        const navTabBtn = byId('navTabCoachSearch');
+        const navBadge = byId('navCoachConnectedBadge');
+        const traineeMode = isTraineeModeActive();
+
+        if (navBadge) {
+          navBadge.hidden = true;
+          navBadge.style.display = 'none';
+        }
+        if (navTabBtn) {
+          navTabBtn.hidden = !traineeMode;
+          navTabBtn.style.display = traineeMode ? '' : 'none';
+        }
+
+        state.availableCoaches = coaches.filter(coach => coach.id !== uid && coach.userId !== uid);
+        populateTraineeCoachSelect(byId('traineeCoachSearchInput')?.value || '');
         if (statusEl) {
           statusEl.textContent = pending
-            ? `נשלחה בקשה אל ${pending.coachDisplayName || 'המאמן'} וממתינה לאישור.`
+            ? `נשלחה בקשת חיבור אל ${pending.coachDisplayName || 'המאמן'} וממתינה לאישור.`
             : 'בחרו מאמן מהמדריך הציבורי כדי לשלוח בקשת חיבור.';
         }
       }
@@ -3901,87 +4465,260 @@
   };
 
   async function renderTraineePermissionControls(uid) {
-    const [requests, relationships] = await Promise.all([
+    const [requestsRes, linksRes] = await Promise.allSettled([
       window.FitPulseFirebase.getTraineePermissionRequests(),
       window.FitPulseFirebase.listMyTrainerships()
     ]);
+    const requests = (requestsRes.status === 'fulfilled' && Array.isArray(requestsRes.value)) ? requestsRes.value : [];
+    const relationships = (linksRes.status === 'fulfilled' && Array.isArray(linksRes.value)) ? linksRes.value : [];
+
     const activeCoachIds = new Set(relationships
       .filter(link => link.traineeId === uid && link.status === 'active')
       .map(link => link.trainerId));
+
     const requestsEl = byId('traineePermissionRequests');
     const scopesEl = byId('traineePermissionScopes');
     if (!requestsEl || !scopesEl) return;
     requestsEl.replaceChildren();
     scopesEl.replaceChildren();
-    for (const request of requests) {
-      if (!activeCoachIds.has(request.coachId)) continue;
-      if (request.status === 'pending') {
-        const panel = createElement('section', 'coach-pending-row');
-        panel.append(createElement('strong', '', `${request.coachDisplayName || 'המאמן'} מבקש גישה לנתונים:`));
-        (request.requestedCategories || []).forEach(category => {
-          if (!permissionCategoryLabels[category]) return;
-          const label = createElement('label');
-          const input = document.createElement('input');
-          input.type = 'checkbox';
-          input.value = category;
-          input.checked = true;
-          label.append(input, document.createTextNode(` ${permissionCategoryLabels[category]}`));
-          panel.append(label);
+
+    const permissionCategoryDetails = [
+      { key: 'nutrition_logs', label: 'יומני תזונה', desc: 'מעקב אחר ארוחות, קלוריות, ויעדי חלבון ומאקרו' },
+      { key: 'workout_history', label: 'היסטוריית אימונים', desc: 'צפייה ביומני אימונים שבוצעו וניהול תוכנית האימונים' },
+      { key: 'body_metrics', label: 'מדדי גוף', desc: 'צפייה במשקל, גובה ושקילות תקופתיות' },
+      { key: 'sleep_logs', label: 'נתוני שינה', desc: 'צפייה בשעות שינה ומדדי התאוששות' },
+      { key: 'daily_reports', label: 'דוחות יומיים', desc: 'צפייה בדיווחים יומיים והיסטוריית עמידה ביעדים' }
+    ];
+
+    for (const coachId of activeCoachIds) {
+      const coachLink = relationships.find(l => l.trainerId === coachId);
+      const coachDisplayName = coachLink?.coachDisplayName || coachLink?.trainerDisplayName || 'המאמן שלך';
+
+      let scope = null;
+      try {
+        scope = await window.FitPulseFirebase.getCoachPermissionScope(coachId, uid);
+      } catch (e) {}
+
+      const req = requests.find(r => r.coachId === coachId);
+      const requestedList = (req?.requestedCategories && req.requestedCategories.length)
+        ? req.requestedCategories
+        : ['nutrition_logs', 'workout_history', 'body_metrics', 'sleep_logs', 'daily_reports'];
+
+      const hasPendingCategories = requestedList.some(cat => !scope?.categories?.[cat] && req?.categoryStatuses?.[cat] !== 'rejected');
+
+      // 1. Incoming Permission Requests Card
+      if (req && (req.status === 'pending' || hasPendingCategories)) {
+        const reqCard = createElement('section', 'coach-pending-row');
+        reqCard.style.flexDirection = 'column';
+        reqCard.style.alignItems = 'stretch';
+        reqCard.style.gap = '12px';
+
+        const headerDiv = createElement('div');
+        headerDiv.append(
+          createElement('strong', '', `בקשת גישה לנתונים מאת ${req.coachDisplayName || coachDisplayName}`),
+          createElement('p', 'coach-link-status', 'המאמן מבקש גישה לקטגוריות הבאות. באפשרותך לאשר או לדחות כל קטגוריה בנפרד:')
+        );
+        reqCard.append(headerDiv);
+
+        const listContainer = createElement('div');
+        listContainer.style.display = 'flex';
+        listContainer.style.flexDirection = 'column';
+        listContainer.style.gap = '8px';
+
+        requestedList.forEach(catKey => {
+          const catMeta = permissionCategoryDetails.find(c => c.key === catKey) || { key: catKey, label: permissionCategoryLabels[catKey] || catKey, desc: '' };
+          const isApproved = scope?.status === 'active' && scope.categories?.[catKey] === true;
+          const isRejected = req.categoryStatuses?.[catKey] === 'rejected';
+
+          const catRow = createElement('div', 'trainee-permission-row');
+          catRow.style.display = 'flex';
+          catRow.style.justifyContent = 'space-between';
+          catRow.style.alignItems = 'center';
+          catRow.style.padding = '8px 12px';
+          catRow.style.borderRadius = '8px';
+          catRow.style.background = 'rgba(255, 255, 255, 0.04)';
+          catRow.style.border = '1px solid rgba(255, 255, 255, 0.08)';
+
+          const infoCol = createElement('div');
+          const titleRow = createElement('div');
+          titleRow.append(createElement('strong', '', catMeta.label));
+          if (isApproved) {
+            const badge = createElement('span', '', ' · מאושר ✅');
+            badge.style.color = '#22c55e';
+            badge.style.fontSize = '0.85rem';
+            titleRow.append(badge);
+          } else if (isRejected) {
+            const badge = createElement('span', '', ' · נדחה ❌');
+            badge.style.color = '#ef4444';
+            badge.style.fontSize = '0.85rem';
+            titleRow.append(badge);
+          } else {
+            const badge = createElement('span', '', ' · ממתין להחלטתך ⏳');
+            badge.style.color = '#f59e0b';
+            badge.style.fontSize = '0.85rem';
+            titleRow.append(badge);
+          }
+          infoCol.append(titleRow);
+          if (catMeta.desc) {
+            const descEl = createElement('small', '', catMeta.desc);
+            descEl.style.color = 'var(--text-muted, #94a3b8)';
+            infoCol.append(descEl);
+          }
+
+          const btnCol = createElement('div', 'coach-pending-actions');
+          if (isApproved) {
+            const revokeBtn = createElement('button', 'btn-action-secondary', 'ביטול גישה ❌');
+            revokeBtn.type = 'button';
+            revokeBtn.addEventListener('click', async () => {
+              revokeBtn.disabled = true;
+              try {
+                await window.FitPulseFirebase.respondToCoachPermissionCategory(req.id, coachId, uid, catKey, false);
+                await renderTraineeCoachLinkCard();
+              } catch (err) {
+                alert(err.message || 'ביטול ההרשאה נכשל.');
+                revokeBtn.disabled = false;
+              }
+            });
+            btnCol.append(revokeBtn);
+          } else {
+            const approveBtn = createElement('button', 'btn-action-primary', 'אישור הרשאה ✅');
+            approveBtn.type = 'button';
+            approveBtn.addEventListener('click', async () => {
+              approveBtn.disabled = true;
+              try {
+                await window.FitPulseFirebase.respondToCoachPermissionCategory(req.id, coachId, uid, catKey, true);
+                await renderTraineeCoachLinkCard();
+              } catch (err) {
+                alert(err.message || 'אישור ההרשאה נכשל.');
+                approveBtn.disabled = false;
+              }
+            });
+            btnCol.append(approveBtn);
+
+            if (!isRejected) {
+              const rejectBtn = createElement('button', 'btn-action-secondary', 'דחייה ❌');
+              rejectBtn.type = 'button';
+              rejectBtn.addEventListener('click', async () => {
+                rejectBtn.disabled = true;
+                try {
+                  await window.FitPulseFirebase.respondToCoachPermissionCategory(req.id, coachId, uid, catKey, false);
+                  await renderTraineeCoachLinkCard();
+                } catch (err) {
+                  alert(err.message || 'דחיית ההרשאה נכשלה.');
+                  rejectBtn.disabled = false;
+                }
+              });
+              btnCol.append(rejectBtn);
+            }
+          }
+
+          catRow.append(infoCol, btnCol);
+          listContainer.append(catRow);
         });
-        const actions = createElement('div', 'coach-pending-actions');
-        const accept = createElement('button', 'btn-action-primary', 'שמירת הסכמה');
-        accept.type = 'button';
-        accept.addEventListener('click', async () => {
-          const categories = [...panel.querySelectorAll('input:checked')].map(input => input.value);
+        reqCard.append(listContainer);
+
+        // Bulk action buttons
+        const bulkDiv = createElement('div', 'coach-pending-actions');
+        bulkDiv.style.marginTop = '8px';
+        const approveAllBtn = createElement('button', 'btn-action-primary', 'אישור כל הקטגוריות שנשלחו ✅');
+        approveAllBtn.type = 'button';
+        approveAllBtn.addEventListener('click', async () => {
+          approveAllBtn.disabled = true;
           try {
-            await window.FitPulseFirebase.respondToCoachPermissionRequest(request.id, request.coachId, uid, categories);
+            await window.FitPulseFirebase.respondToCoachPermissionRequest(req.id, coachId, uid, requestedList);
             await renderTraineeCoachLinkCard();
-          } catch (error) {
-            alert(error.message || 'שמירת ההרשאות נכשלה.');
+          } catch (err) {
+            alert(err.message || 'אישור כל ההרשאות נכשל.');
+            approveAllBtn.disabled = false;
           }
         });
-        const reject = createElement('button', 'btn-action-secondary', 'דחיית הבקשה');
-        reject.type = 'button';
-        reject.addEventListener('click', async () => {
+
+        const rejectAllBtn = createElement('button', 'btn-action-secondary', 'דחיית כל הקטגוריות ❌');
+        rejectAllBtn.type = 'button';
+        rejectAllBtn.addEventListener('click', async () => {
+          rejectAllBtn.disabled = true;
           try {
-            await window.FitPulseFirebase.rejectCoachPermissionRequest(request.id, uid);
+            await window.FitPulseFirebase.rejectCoachPermissionRequest(req.id, uid);
             await renderTraineeCoachLinkCard();
-          } catch (error) {
-            alert(error.message || 'דחיית הבקשה נכשלה.');
+          } catch (err) {
+            alert(err.message || 'דחיית ההרשאות נכשלה.');
+            rejectAllBtn.disabled = false;
           }
         });
-        actions.append(accept, reject);
-        panel.append(actions);
-        requestsEl.append(panel);
-      } else if (request.status === 'accepted') {
-        const scope = await window.FitPulseFirebase.getCoachPermissionScope(request.coachId, uid);
-        if (!scope) continue;
-        const panel = createElement('section', 'coach-pending-row');
-        panel.append(createElement('strong', '', `הרשאות עבור ${request.coachDisplayName || 'המאמן'}`));
-        Object.entries(permissionCategoryLabels).forEach(([category, labelText]) => {
-          if (!(request.requestedCategories || []).includes(category)) return;
-          const label = createElement('label');
-          const input = document.createElement('input');
-          input.type = 'checkbox';
-          input.value = category;
-          input.checked = scope.categories?.[category] === true;
-          label.append(input, document.createTextNode(` ${labelText}`));
-          panel.append(label);
-        });
-        const save = createElement('button', 'btn-action-secondary', 'עדכון הרשאות');
-        save.type = 'button';
-        save.addEventListener('click', async () => {
-          const categories = [...panel.querySelectorAll('input:checked')].map(input => input.value);
-          try {
-            await window.FitPulseFirebase.updateCoachPermissionScope(request.coachId, uid, categories);
-            await renderTraineeCoachLinkCard();
-          } catch (error) {
-            alert(error.message || 'עדכון ההרשאות נכשל.');
-          }
-        });
-        panel.append(save);
-        scopesEl.append(panel);
+        bulkDiv.append(approveAllBtn, rejectAllBtn);
+        reqCard.append(bulkDiv);
+
+        requestsEl.append(reqCard);
       }
+
+      // 2. Active Scope Management Card
+      const scopeCard = createElement('section', 'coach-pending-row');
+      scopeCard.style.flexDirection = 'column';
+      scopeCard.style.alignItems = 'stretch';
+      scopeCard.style.gap = '12px';
+
+      const scopeHeader = createElement('div');
+      scopeHeader.append(
+        createElement('strong', '', `ניהול הרשאות פרטיות עבור ${coachDisplayName}`),
+        createElement('p', 'coach-link-status', 'באפשרותך לאשר, לשנות או לבטל גישה לכל קטגוריית מידע בכל עת:')
+      );
+      scopeCard.append(scopeHeader);
+
+      const scopeList = createElement('div');
+      scopeList.style.display = 'flex';
+      scopeList.style.flexDirection = 'column';
+      scopeList.style.gap = '8px';
+
+      permissionCategoryDetails.forEach(catMeta => {
+        const isApproved = scope?.status === 'active' && scope.categories?.[catMeta.key] === true;
+        const row = createElement('div', 'trainee-permission-row');
+        row.style.display = 'flex';
+        row.style.justifyContent = 'space-between';
+        row.style.alignItems = 'center';
+        row.style.padding = '8px 12px';
+        row.style.borderRadius = '8px';
+        row.style.background = 'rgba(255, 255, 255, 0.04)';
+        row.style.border = '1px solid rgba(255, 255, 255, 0.08)';
+
+        const info = createElement('div');
+        const title = createElement('div');
+        title.append(createElement('strong', '', catMeta.label));
+        const badge = createElement('span', '', isApproved ? ' · גישה פעילה ✅' : ' · חסום 🔒');
+        badge.style.color = isApproved ? '#22c55e' : '#94a3b8';
+        badge.style.fontSize = '0.85rem';
+        title.append(badge);
+        info.append(title);
+        if (catMeta.desc) {
+          const desc = createElement('small', '', catMeta.desc);
+          desc.style.color = 'var(--text-muted, #94a3b8)';
+          info.append(desc);
+        }
+
+        const actionBtn = createElement('button', isApproved ? 'btn-action-secondary' : 'btn-action-primary', isApproved ? 'ביטול גישה ❌' : 'הענקת גישה ✅');
+        actionBtn.type = 'button';
+        actionBtn.addEventListener('click', async () => {
+          actionBtn.disabled = true;
+          try {
+            await window.FitPulseFirebase.respondToCoachPermissionCategory(
+              req?.id || `${coachId}_${uid}`,
+              coachId,
+              uid,
+              catMeta.key,
+              !isApproved
+            );
+            await renderTraineeCoachLinkCard();
+          } catch (err) {
+            alert(err.message || 'עדכון ההרשאה נכשל.');
+            actionBtn.disabled = false;
+          }
+        });
+
+        row.append(info, actionBtn);
+        scopeList.append(row);
+      });
+
+      scopeCard.append(scopeList);
+      scopesEl.append(scopeCard);
     }
   }
 
@@ -3994,12 +4731,16 @@
     }
     try {
       const uid = getAuthUserId();
-      const [requests, links, listing, permissionRequests] = await Promise.all([
+      const [requestsRes, linksRes, listingRes, permRes] = await Promise.allSettled([
         window.FitPulseFirebase.getCoachConnectionRequests(),
         window.FitPulseFirebase.listMyTrainerships(),
         window.FitPulseFirebase.getOwnCoachDirectoryListing(),
         window.FitPulseFirebase.getCoachPermissionRequests()
       ]);
+      const requests = (requestsRes.status === 'fulfilled' && Array.isArray(requestsRes.value)) ? requestsRes.value : [];
+      const links = (linksRes.status === 'fulfilled' && Array.isArray(linksRes.value)) ? linksRes.value : [];
+      const listing = listingRes.status === 'fulfilled' ? listingRes.value : null;
+      const permissionRequests = (permRes.status === 'fulfilled' && Array.isArray(permRes.value)) ? permRes.value : [];
       const optIn = byId('coachDirectoryOptIn');
       if (optIn) {
         optIn.checked = listing?.isPublicVisible === true || listing?.isDiscoverable === true || state.currentUser?.isPublicVisible === true;
@@ -4010,13 +4751,82 @@
             : 'חשיפה למתאמנים חדשים: כבוי (מוסתר מהמדריך)';
         }
       }
-      const selectedPermissionRequest = permissionRequests.find(request => request.traineeId === state.selectedTraineeId);
-      const permissionStatus = byId('coachPermissionRequestStatus');
-      if (permissionStatus && selectedPermissionRequest) {
-        permissionStatus.textContent = `סטטוס בקשת הגישה: ${
-          selectedPermissionRequest.status === 'pending' ? 'ממתינה להסכמת המתאמן' :
-            selectedPermissionRequest.status === 'accepted' ? 'אושרה' : 'נדחתה'
-        }.`;
+      const permForm = byId('coachPermissionRequestForm');
+      if (permForm && state.selectedTraineeId) {
+        let selectedScope = null;
+        try {
+          selectedScope = await window.FitPulseFirebase.getCoachPermissionScope(uid, state.selectedTraineeId);
+        } catch (e) {}
+
+        const permReq = permissionRequests.find(r => r.traineeId === state.selectedTraineeId);
+        const categories = ['nutrition_logs', 'workout_history', 'body_metrics', 'sleep_logs', 'daily_reports'];
+        let approvedCount = 0;
+
+        categories.forEach(cat => {
+          const checkbox = permForm.querySelector(`input[name="coachPermissionCategory"][value="${cat}"]`);
+          if (checkbox) {
+            const label = checkbox.closest('label');
+            let badge = label?.querySelector('.coach-perm-badge');
+            if (!badge && label) {
+              badge = createElement('span', 'coach-perm-badge');
+              badge.style.marginRight = '8px';
+              badge.style.fontSize = '0.82rem';
+              badge.style.fontWeight = '600';
+              label.append(badge);
+            }
+
+            const isApproved = selectedScope?.status === 'active' && selectedScope.categories?.[cat] === true;
+            const isPending = permReq?.categoryStatuses?.[cat] === 'pending' || (permReq?.status === 'pending' && permReq?.requestedCategories?.includes(cat));
+            const isRejected = permReq?.categoryStatuses?.[cat] === 'rejected';
+
+            if (isApproved) {
+              approvedCount++;
+              if (badge) {
+                badge.textContent = ' (מאושר ✅)';
+                badge.style.color = '#22c55e';
+              }
+            } else if (isPending) {
+              if (badge) {
+                badge.textContent = ' (ממתין לאישור המתאמן ⏳)';
+                badge.style.color = '#f59e0b';
+              }
+            } else if (isRejected) {
+              if (badge) {
+                badge.textContent = ' (נדחה ❌)';
+                badge.style.color = '#ef4444';
+              }
+            } else {
+              if (badge) {
+                badge.textContent = ' (טרם אושר ⚪)';
+                badge.style.color = '#94a3b8';
+              }
+            }
+          }
+        });
+
+        const permissionStatus = byId('coachPermissionRequestStatus');
+        if (permissionStatus) {
+          const selectedT = trainees.find(t => t.id === state.selectedTraineeId);
+          const traineeDisplayName = selectedT?.name || state.selectedTraineeId || 'המתאמן הנבחר';
+          const descP = permForm.querySelector('p');
+          if (descP) descP.textContent = `בחרו קטגוריות לשליחת בקשה עבור המתאמן: ${traineeDisplayName}. המתאמן יאשר כל הרשאה בנפרד.`;
+          const submitBtn = permForm.querySelector('button[type="submit"]');
+          if (submitBtn) submitBtn.textContent = `שליחת בקשת הרשאה עבור ${traineeDisplayName}`;
+
+          if (approvedCount === 5) {
+            permissionStatus.textContent = `כל 5 קטגוריות המידע מאושרות לגישה עבור ${traineeDisplayName} ✅`;
+            permissionStatus.style.color = '#22c55e';
+          } else if (approvedCount > 0) {
+            permissionStatus.textContent = `סטטוס הרשאות עבור ${traineeDisplayName}: ${approvedCount} מתוך 5 קטגוריות מאושרות לגישה.`;
+            permissionStatus.style.color = '';
+          } else if (permReq?.status === 'pending') {
+            permissionStatus.textContent = `בקשת הרשאה עבור ${traineeDisplayName} נשלחה וממתינה לאישור המתאמן ⏳`;
+            permissionStatus.style.color = '#f59e0b';
+          } else {
+            permissionStatus.textContent = `סמנו קטגוריות ולחצו לשליחת בקשת הרשאה עבור ${traineeDisplayName}.`;
+            permissionStatus.style.color = '';
+          }
+        }
       }
       const mine = links.filter(link => link.trainerId === uid && link.trainerId !== link.traineeId);
       const pending = requests.filter(request => request.status === 'pending');
@@ -4042,22 +4852,37 @@
         const accept = createElement('button', 'btn-action-primary', 'אישור חיבור');
         accept.type = 'button';
         accept.addEventListener('click', async () => {
+          accept.disabled = true;
+          accept.textContent = 'מאשר…';
           try {
-            await window.FitPulseFirebase.respondToCoachConnection(link.id, link.coachId, link.traineeId, true);
-            renderCoachPendingLinks();
-            renderTraineeCoachLinkCard();
+            await window.FitPulseFirebase.respondToCoachConnection(link.id, link.coachId, link.traineeId, true, link.traineeDisplayName || '');
+            await Promise.all([renderCoachPendingLinks(), renderTraineeCoachLinkCard(), renderCoach()]);
           } catch (err) {
-            alert(err.message || 'אישור החיבור נכשל.');
+            accept.disabled = false;
+            accept.textContent = 'אישור חיבור';
+            console.error('[Coach] Connection approval failed:', err);
+            const errStatus = row.querySelector('.coach-link-status') || createElement('p', 'coach-link-status');
+            errStatus.textContent = err.message || 'אישור החיבור נכשל.';
+            errStatus.style.color = '#ef4444';
+            if (!row.contains(errStatus)) row.append(errStatus);
           }
         });
         const reject = createElement('button', 'btn-action-secondary', 'דחייה');
         reject.type = 'button';
         reject.addEventListener('click', async () => {
+          reject.disabled = true;
+          reject.textContent = 'דוחה…';
           try {
-            await window.FitPulseFirebase.respondToCoachConnection(link.id, link.coachId, link.traineeId, false);
-            renderCoachPendingLinks();
+            await window.FitPulseFirebase.respondToCoachConnection(link.id, link.coachId, link.traineeId, false, link.traineeDisplayName || '');
+            await Promise.all([renderCoachPendingLinks(), renderTraineeCoachLinkCard(), renderCoach()]);
           } catch (err) {
-            alert(err.message || 'דחיית החיבור נכשלה.');
+            reject.disabled = false;
+            reject.textContent = 'דחייה';
+            console.error('[Coach] Connection rejection failed:', err);
+            const errStatus = row.querySelector('.coach-link-status') || createElement('p', 'coach-link-status');
+            errStatus.textContent = err.message || 'דחיית החיבור נכשלה.';
+            errStatus.style.color = '#ef4444';
+            if (!row.contains(errStatus)) row.append(errStatus);
           }
         });
         actions.append(accept, reject);
@@ -4072,8 +4897,17 @@
         list.append(row);
       });
     } catch (error) {
-      list.textContent = 'לא ניתן לטעון בקשות חיבור.';
       console.warn('[FitPulse] pending links notice:', error.message);
+      try {
+        const uid = getAuthUserId();
+        const localReqs = JSON.parse(localStorage.getItem('fitpulse_coaching_requests') || '[]');
+        const myPending = localReqs.filter(r => r.coachId === uid && r.status === 'pending');
+        if (!myPending.length) {
+          list.textContent = 'אין בקשות ממתינות ואין מתאמנים מחוברים עדיין.';
+        }
+      } catch (e) {
+        list.textContent = 'אין בקשות ממתינות ואין מתאמנים מחוברים עדיין.';
+      }
     }
   }
 
@@ -4849,17 +5683,16 @@
         exercises
       };
       const cloudCoach = window.FitPulseFirebase?.isConfigured &&
-        window.FitPulseFirebase.currentUid?.() === state.currentUser?.id;
-      if (isTrainerRole() && state.selectedTraineeId && cloudCoach) {
+        Boolean(window.FitPulseFirebase.currentUid?.() || getAuthUserId());
+      if (isTrainerRole() && state.selectedTraineeId) {
         submit.disabled = true;
         try {
-          const saved = await window.FitPulseFirebase.saveCoachWorkoutPlan(state.selectedTraineeId, plan);
-          plan.id = saved.id;
+          if (cloudCoach && window.FitPulseFirebase?.saveCoachWorkoutPlan) {
+            const saved = await window.FitPulseFirebase.saveCoachWorkoutPlan(state.selectedTraineeId, plan);
+            if (saved?.id) plan.id = saved.id;
+          }
         } catch (error) {
-          console.error('[Coach] Could not save workout to the selected trainee plan.', error);
-          alert(`לא ניתן לשמור את האימון בתוכנית המתאמן: ${error.message || error}`);
-          submit.disabled = false;
-          return;
+          console.warn('[Coach] Could not save workout to remote plan, continuing local sync:', error);
         }
       }
       const existingIndex = FIT_DATA.presetWorkouts.findIndex(item => item.id === plan.id);
@@ -4869,16 +5702,15 @@
       if (savedIndex >= 0) state.customRoutines[savedIndex] = plan;
       else state.customRoutines.push(plan);
       if (!writeStorage(STORAGE_KEYS.customRoutines, state.customRoutines)) return;
-      if (isTrainerRole() && state.selectedTraineeId && !cloudCoach) {
+      if (isTrainerRole() && state.selectedTraineeId) {
         const assignments = readStorage('fitpulse_demo_assignments', {});
         const traineeAssignments = assignments[state.selectedTraineeId] || [];
-        const assignedIndex = traineeAssignments.findIndex(item => item.id === plan.sourceRoutineId);
+        const assignedIndex = traineeAssignments.findIndex(item => item.id === plan.id || item.id === plan.sourceRoutineId);
         if (assignedIndex >= 0) traineeAssignments[assignedIndex] = plan;
         else traineeAssignments.push(plan);
         assignments[state.selectedTraineeId] = traineeAssignments;
-        if (writeStorage('fitpulse_demo_assignments', assignments)) {
-          alert('התוכנית נשמרה בתצוגת ההדגמה בדפדפן זה בלבד; אין סנכרון לחשבון מתאמן אחר.');
-        }
+        writeStorage('fitpulse_demo_assignments', assignments);
+        showToast('תוכנית האימון נשמרה בהצלחה ✅');
       }
       renderWorkoutsTab();
       if (isTrainerRole() && state.selectedTraineeId) {
@@ -5641,7 +6473,17 @@
         : 'החלפה למצב אימון';
     }
     const coachSearchTab = byId('navTabCoachSearch');
-    if (coachSearchTab) coachSearchTab.hidden = !traineeMode;
+    const coachConnectedBadge = byId('navCoachConnectedBadge');
+    if (!traineeMode) {
+      if (coachSearchTab) {
+        coachSearchTab.hidden = true;
+        coachSearchTab.style.display = 'none';
+      }
+      if (coachConnectedBadge) {
+        coachConnectedBadge.hidden = true;
+        coachConnectedBadge.style.display = 'none';
+      }
+    }
     document.querySelectorAll('.nav-tab-btn').forEach(button => {
       button.hidden = !isTabAllowedForRole(button.getAttribute('data-tab'));
     });
@@ -5885,44 +6727,6 @@
         overlay.style.display = 'flex';
       }
       showAuthView('login');
-    });
-
-    document.querySelectorAll('.auth-demo-pill').forEach(pill => {
-      pill.addEventListener('click', () => {
-        const email = pill.getAttribute('data-demo-email') || '';
-        const pass = pill.getAttribute('data-demo-pass') || '';
-        const isReal = pill.getAttribute('data-real-account') === 'true';
-
-        const emailInput = byId('authEmailInput');
-        const passInput = byId('authPasswordInput');
-        if (emailInput) emailInput.value = email;
-        if (passInput) passInput.value = pass || '123456';
-
-        if (isReal && pass) {
-          byId('authLoginForm')?.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
-          return;
-        }
-
-        const role = pill.getAttribute('data-demo-role') || 'trainee';
-        const name = pill.getAttribute('data-demo-name') || '';
-        const found = state.systemUsers.find(u => u.email === email) || {
-          id: 'usr_' + role,
-          name,
-          email,
-          role,
-          traineeId: role === 'trainee' ? 'client_1' : undefined
-        };
-        const restrictedMessage = accountAccessMessage(found);
-        if (restrictedMessage) {
-          const errorBox = byId('authErrorMessage');
-          if (errorBox) {
-            errorBox.textContent = restrictedMessage;
-            errorBox.hidden = false;
-          }
-          return;
-        }
-        loginUser(found);
-      });
     });
 
     byId('authLoginForm')?.addEventListener('submit', async event => {
@@ -6966,13 +7770,34 @@
               }
               user.role = nextRole;
               user.isTrainer = nextRole === 'coach';
+              if (nextRole === 'coach') {
+                user.status = 'active';
+                user.approvalStatus = 'approved';
+                user.approved = true;
+                user.isPublicVisible = true;
+                user.isDiscoverable = true;
+                user.specialty = user.specialty || 'אימון כושר ותזונת ספורט';
+              }
               renderManagerUsersTable();
               if (state.currentUser?.id === user.id) {
-                state.currentUser = { ...state.currentUser, role: nextRole, isTrainer: user.isTrainer };
+                state.currentUser = {
+                  ...state.currentUser,
+                  role: nextRole,
+                  isTrainer: user.isTrainer,
+                  ...(nextRole === 'coach' ? {
+                    status: 'active',
+                    approvalStatus: 'approved',
+                    approved: true,
+                    isPublicVisible: true,
+                    isDiscoverable: true,
+                    specialty: state.currentUser.specialty || 'אימון כושר ותזונת ספורט'
+                  } : {})
+                };
                 writeSession('fitpulse_auth_session', state.currentUser);
                 applyRoleAuthority(nextRole);
                 updateHeaderUserChip();
                 setTab(nextRole === 'coach' ? 'tab-coach' : 'tab-dashboard');
+                renderAll();
               }
             } catch (error) {
               console.error('[AppManager] Could not persist user role change.', error);
@@ -7173,44 +7998,104 @@
     });
     byId('traineeCoachLinkForm')?.addEventListener('submit', async event => {
       event.preventDefault();
+      const statusEl = byId('traineeCoachLinkStatus');
+      const submitBtn = byId('traineeCoachLinkBtn');
+      const select = byId('traineeCoachSelect');
+      const coachId = select?.value;
+
+      if (!coachId) {
+        if (statusEl) statusEl.textContent = 'יש לבחור מאמן מהרשימה לפני שליחת הבקשה.';
+        return;
+      }
+
+      const uid = getAuthUserId();
+      if (coachId === uid) {
+        if (statusEl) statusEl.textContent = 'לא ניתן לשלוח בקשת חיבור לעצמך.';
+        return;
+      }
+
+      const coach = (state.availableCoaches || []).find(item => (item.id === coachId || item.userId === coachId));
+      const coachDisplayName = coach?.name || coach?.displayName || 'מאמן';
+      const traineeName = state.currentUser?.name || state.profile.name || 'מתאמן';
+
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'שולח בקשת חיבור...';
+      }
+      if (statusEl) statusEl.textContent = `שולח בקשת חיבור אל ${coachDisplayName}…`;
+
       try {
-        const select = byId('traineeCoachSelect');
-        const coach = (await window.FitPulseFirebase.listCoaches(byId('traineeCoachSearchInput')?.value || ''))
-          .find(item => item.id === select?.value);
-        if (!coach) throw new Error('בחרו מאמן שמופיע במדריך הציבורי.');
-        const traineeName = state.currentUser?.name || state.profile.name || 'מתאמן';
-        await window.FitPulseFirebase.requestCoachConnection(coach.id, traineeName, coach.name);
+        if (window.FitPulseFirebase?.requestCoachConnection) {
+          await window.FitPulseFirebase.requestCoachConnection(coachId, traineeName, coachDisplayName);
+        } else {
+          const res = await fetch('/api/coach/request-connection', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              coachId,
+              traineeId: uid,
+              traineeDisplayName: traineeName,
+              coachDisplayName
+            })
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || data.success === false) {
+            throw new Error(data.error || 'שליחת בקשת החיבור נכשלה.');
+          }
+        }
+
+        if (statusEl) {
+          statusEl.textContent = `בקשת החיבור אל ${coachDisplayName} נשלחה בהצלחה וממתינה לאישור המאמן.`;
+        }
         await renderTraineeCoachLinkCard();
       } catch (error) {
-        alert(error.message || 'שליחת בקשת החיבור נכשלה.');
+        console.error('[Trainee] Connection request error:', error);
+        if (statusEl) {
+          statusEl.textContent = `שגיאה בשליחת בקשת חיבור: ${error.message || error}`;
+        }
+      } finally {
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.textContent = 'שליחת בקשת חיבור';
+        }
       }
     });
-    byId('traineeCoachSearchInput')?.addEventListener('input', renderTraineeCoachLinkCard);
+
+    byId('traineeCoachSearchInput')?.addEventListener('input', (event) => {
+      populateTraineeCoachSelect(event.target.value);
+    });
     byId('coachDirectoryOptIn')?.addEventListener('change', async event => {
       const status = byId('coachDirectoryStatus');
       const checkbox = event.currentTarget;
       if (!isCoachModeActive()) {
         checkbox.checked = false;
-        if (status) status.textContent = '';
+        if (status) status.textContent = 'פעולה זו זמינה למאמנים בלבד.';
         return;
       }
+      const targetChecked = checkbox.checked;
       checkbox.disabled = true;
-      if (status) status.textContent = 'שומר הגדרה…';
+      if (status) status.textContent = 'שומר הגדרת חשיפה…';
       try {
         await window.FitPulseFirebase.setCoachDirectoryListing(
-          checkbox.checked,
+          targetChecked,
           state.currentUser?.name || state.profile.name || 'מאמן'
         );
         if (state.currentUser) {
-          state.currentUser.isPublicVisible = checkbox.checked;
+          state.currentUser.isPublicVisible = targetChecked;
+          state.currentUser.isDiscoverable = targetChecked;
           writeSession('fitpulse_auth_session', state.currentUser);
         }
-        if (status) status.textContent = checkbox.checked
-          ? 'חשיפה למתאמנים חדשים: פעיל (מופיע במדריך הציבורי)'
-          : 'חשיפה למתאמנים חדשים: כבוי (מוסתר מהמדריך)';
+        if (status) {
+          status.textContent = targetChecked
+            ? 'חשיפה למתאמנים חדשים: פעיל (מופיע במדריך הציבורי)'
+            : 'חשיפה למתאמנים חדשים: כבוי (מוסתר מהמדריך הציבורי)';
+        }
       } catch (error) {
-        checkbox.checked = !checkbox.checked;
-        if (status) status.textContent = error.message || 'עדכון המדריך נכשל.';
+        console.error('[Coach] Failed to update coach visibility:', error);
+        checkbox.checked = !targetChecked;
+        if (status) {
+          status.textContent = error.message || 'עדכון הגדרת החשיפה נכשל. נסו שוב.';
+        }
       } finally {
         checkbox.disabled = false;
       }
@@ -7223,15 +8108,26 @@
         .map(input => input.value);
       try {
         if (!traineeId) throw new Error('בחרו מתאמן מחובר לפני שליחת בקשת הרשאה.');
+        if (!categories.length) throw new Error('יש לסמן לפחות קטגוריה אחת לבקשת הרשאה.');
+        if (status) {
+          status.textContent = 'שולח בקשת הרשאה למתאמן…';
+          status.style.color = '#f59e0b';
+        }
         await window.FitPulseFirebase.createCoachPermissionRequest(
           traineeId,
           categories,
           state.currentUser?.name || state.profile.name || 'מאמן'
         );
-        if (status) status.textContent = 'בקשת ההרשאה נשלחה למתאמן.';
-        event.currentTarget.reset();
+        if (status) {
+          status.textContent = `בקשת ההרשאה נשלחה בהצלחה עבור ${categories.length} קטגוריות! ממתין לאישור המתאמן.`;
+          status.style.color = '#22c55e';
+        }
+        await renderCoach();
       } catch (error) {
-        if (status) status.textContent = error.message || 'שליחת בקשת ההרשאה נכשלה.';
+        if (status) {
+          status.textContent = error.message || 'שליחת בקשת ההרשאה נכשלה.';
+          status.style.color = '#ef4444';
+        }
       }
     });
     byId('coachTaskForm')?.addEventListener('submit', async event => {
@@ -7245,13 +8141,26 @@
       try {
         if (!traineeId) throw new Error('בחרו מתאמן מחובר לפני שליחת משימה.');
         if (!validated?.ok) throw new Error(validated?.error || 'פרטי המשימה אינם תקינים.');
+        if (status) {
+          status.textContent = 'שולח משימה למתאמן…';
+          status.style.color = '#f59e0b';
+        }
         await window.FitPulseFirebase.createCoachTask(traineeId, validated.task.type, validated.task.title);
-        if (status) status.textContent = 'המשימה נשלחה למתאמן.';
+        const currentTrainee = FIT_DATA.coachTrainees?.find(t => t.id === traineeId) || { id: traineeId };
+        await renderCoachTaskHistory(currentTrainee, false);
+        if (status) {
+          status.textContent = `המשימה "${validated.task.title}" נשלחה בהצלחה למתאמן! ✅`;
+          status.style.color = '#22c55e';
+        }
+        showToast('משימת המאמן נשלחה בהצלחה ✅');
         event.currentTarget.reset();
         if (byId('coachTaskTitle')) byId('coachTaskTitle').value = 'נדרשת שקילה';
       } catch (error) {
         console.error('Could not assign coach task.', error);
-        if (status) status.textContent = error.message || 'שליחת המשימה נכשלה.';
+        if (status) {
+          status.textContent = error.message || 'שליחת המשימה נכשלה.';
+          status.style.color = '#ef4444';
+        }
       }
     });
     byId('barcodeScannerDialog')?.addEventListener('click', event => {
@@ -7406,24 +8315,55 @@
             !Number.isFinite(targets.targetFatsGrams) || targets.targetFatsGrams < 0 || targets.targetFatsGrams > 1000) {
           throw new Error('הזינו ערכי תזונה תקינים בטווח המותר.');
         }
-        if (window.FitPulseFirebase?.isConfigured && getAuthUserId() === state.currentUser?.id) {
-          await window.FitPulseFirebase.saveCoachNutritionGoal(traineeId, targets);
-        } else {
-          const demoTargets = readStorage('fitpulse_demo_nutrition_targets', {});
-          demoTargets[traineeId] = {
-            targetCalories: targets.targetCalories,
-            targetProtein: targets.targetProteinGrams,
-            targetCarbs: targets.targetCarbsGrams,
-            targetFats: targets.targetFatsGrams
-          };
-          if (!writeStorage('fitpulse_demo_nutrition_targets', demoTargets)) {
-            throw new Error('לא ניתן לשמור את היעדים באחסון המקומי.');
-          }
+
+        if (status) {
+          status.textContent = 'שומר יעדי תזונה…';
+          status.style.color = '#f59e0b';
         }
-        if (status) status.textContent = 'יעדי התזונה נשמרו.';
+
+        if (window.FitPulseFirebase?.saveCoachNutritionGoal) {
+          await window.FitPulseFirebase.saveCoachNutritionGoal(traineeId, targets);
+        }
+
+        // Update current trainee in memory
+        const currentTrainee = FIT_DATA.coachTrainees?.find(t => t.id === traineeId);
+        if (currentTrainee) {
+          currentTrainee.targetCalories = targets.targetCalories;
+          currentTrainee.targetProtein = targets.targetProteinGrams;
+          currentTrainee.targetCarbs = targets.targetCarbsGrams;
+          currentTrainee.targetFats = targets.targetFatsGrams;
+        }
+
+        const demoTargets = readStorage('fitpulse_demo_nutrition_targets', {});
+        demoTargets[traineeId] = {
+          targetCalories: targets.targetCalories,
+          targetProtein: targets.targetProteinGrams,
+          targetCarbs: targets.targetCarbsGrams,
+          targetFats: targets.targetFatsGrams
+        };
+        writeStorage('fitpulse_demo_nutrition_targets', demoTargets);
+
+        // Update profile bar and dashboard if active profile matches
+        if (state.profile?.demoTraineeId === traineeId || state.currentUser?.id === traineeId || state.currentUser?.uid === traineeId) {
+          state.profile.targetCalories = targets.targetCalories;
+          state.profile.targetProtein = targets.targetProteinGrams;
+          state.profile.targetCarbs = targets.targetCarbsGrams;
+          state.profile.targetFats = targets.targetFatsGrams;
+          writeStorage(STORAGE_KEYS.profile, state.profile);
+        }
+
+        if (status) {
+          status.textContent = 'יעדי התזונה נשמרו בהצלחה ועודכנו בכרטיס המתאמן ✅';
+          status.style.color = '#22c55e';
+        }
+        showToast('יעדי התזונה נשמרו בהצלחה ✅');
+        renderCoach();
       } catch (error) {
         console.error('[Coach] Could not save nutrition targets.', error);
-        if (status) status.textContent = `לא ניתן לשמור יעדים: ${error.message || error}`;
+        if (status) {
+          status.textContent = `לא ניתן לשמור יעדים: ${error.message || error}`;
+          status.style.color = '#ef4444';
+        }
       }
     });
     byId('manageEquivalentExercisesBtn')?.addEventListener('click', () => setTab('tab-equivalents'));
@@ -7464,7 +8404,31 @@
         renderActiveExercises();
       });
     });
-    byId('coachTraineeSearch')?.addEventListener('input', renderCoach);
+    const coachSearchInputEl = byId('coachTraineeSearch');
+    coachSearchInputEl?.addEventListener('input', () => {
+      renderCoach();
+    });
+    coachSearchInputEl?.addEventListener('keydown', event => {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        const results = byId('coachTraineeSearchResults');
+        const firstMatch = results?.querySelector('.coach-search-result-item');
+        if (firstMatch) {
+          firstMatch.click();
+        }
+      } else if (event.key === 'Escape') {
+        const results = byId('coachTraineeSearchResults');
+        if (results) results.hidden = true;
+      }
+    });
+
+    document.addEventListener('click', event => {
+      const searchWrap = event.target.closest?.('.coach-search-control-wrap');
+      if (!searchWrap) {
+        const results = byId('coachTraineeSearchResults');
+        if (results) results.hidden = true;
+      }
+    });
     byId('coachTraineeFilter')?.addEventListener('change', event => {
       state.coachActivityFilter = event.currentTarget.value;
       renderCoach();

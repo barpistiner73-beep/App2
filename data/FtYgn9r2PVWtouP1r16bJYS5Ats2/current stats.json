@@ -1,0 +1,32 @@
+{
+  "traineeId": "FtYgn9r2PVWtouP1r16bJYS5Ats2",
+  "name": "Bar Pistiner grs",
+  "email": "bar.pistiner73@gmail.com",
+  "avatar": "https://lh3.googleusercontent.com/a/ACg8ocK32B7LfdpNyxzPbvBH8ldiPzxXWNY_IKp6Fwf2PEfkpGomdn4=s96-c",
+  "profile": {
+    "age": 26,
+    "gender": "other",
+    "heightCm": 175,
+    "currentWeightKg": 70,
+    "targetWeightKg": 66
+  },
+  "targets": {
+    "dailyCalories": 2200,
+    "dailyProteinGrams": 160,
+    "dailyCarbsGrams": 220,
+    "dailyFatGrams": 65,
+    "dailyWaterMl": 3000,
+    "dailySleepHours": 8
+  },
+  "activeRoutine": {
+    "name": "Full Body 3D",
+    "focus": "חשבון מתאמן חדש מאושר"
+  },
+  "activityMetrics": {
+    "totalReportsLogged": 0,
+    "totalWorkoutsCompleted": 0,
+    "latestCheckInDate": null,
+    "latestCheckInStatus": null
+  },
+  "updatedAt": "2026-11-20T19:47:22.926Z"
+}

@@ -43,6 +43,14 @@
           <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9"></rect><rect x="14" y="3" width="7" height="5"></rect><rect x="14" y="12" width="7" height="9"></rect><rect x="3" y="16" width="7" height="5"></rect></svg>
           לוח בקרה
         </button>
+        <button class="nav-tab-btn" data-tab="tab-coach-search" id="navTabCoachSearch" hidden>
+          <svg viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
+          <span id="navTabCoachSearchLabel">המאמן שלי</span>
+        </button>
+        <div class="nav-coach-static-badge" id="navCoachConnectedBadge" hidden>
+          <svg viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
+          <span id="navCoachConnectedName">המאמן שלי</span>
+        </div>
         <button class="nav-tab-btn" data-tab="tab-workouts" id="navTabWorkouts">
           <svg viewBox="0 0 24 24"><path d="M6 5v14M18 5v14M2 9v6M22 9v6M6 12h12"></path></svg>
           אימונים
@@ -94,30 +102,6 @@
         </div>
         <button class="btn-action-primary" id="dashboardAddMealBtn" type="button">＋ הוספת ארוחה</button>
       </div>
-      <section class="glass-card coach-link-card" id="traineeCoachLinkCard" hidden>
-        <div class="card-header-flex">
-          <div>
-            <span class="eyebrow">ליווי מקצועי</span>
-            <h2>המאמן שלי</h2>
-          </div>
-        </div>
-        <p id="traineeCoachLinkStatus" class="coach-link-status">טוען חיבור למאמן…</p>
-        <div id="traineeCoachActiveBox" class="coach-link-active" hidden></div>
-        <form id="traineeCoachLinkForm" class="coach-link-form" hidden>
-          <label>חיפוש מאמנים
-            <input id="traineeCoachSearchInput" type="search" autocomplete="off" placeholder="חיפוש לפי שם">
-          </label>
-          <label>בחירת מאמן
-            <select id="traineeCoachSelect">
-              <option value="">טוען מאמנים…</option>
-            </select>
-          </label>
-          <button class="btn-action-primary" id="traineeCoachLinkBtn" type="submit">שליחת בקשת חיבור</button>
-        </form>
-        <div id="traineeConnectionRequests" class="coach-pending-list"></div>
-        <div id="traineePermissionRequests" class="coach-pending-list"></div>
-        <div id="traineePermissionScopes" class="coach-pending-list"></div>
-      </section>
       <section class="glass-card coach-link-card" id="traineePendingTasksCard">
         <div class="card-header-flex"><div><span class="eyebrow">משימות מהמאמן</span><h2>משימות פתוחות</h2></div></div>
         <div id="traineePendingTasks" class="coach-pending-list" aria-live="polite">טוען משימות…</div>
@@ -522,6 +506,41 @@
       <canvas id="weightChart"></canvas>
     </section>
 
+    <!-- TAB: TRAINEE MY COACH & SEARCH -->
+    <section class="tab-pane" id="tab-coach-search" hidden>
+      <div class="dashboard-heading">
+        <div>
+          <span class="eyebrow">ליווי מקצועי וחיבור למאמנים</span>
+          <h2>המאמן שלי</h2>
+          <p>חיפוש מאמנים מוסמכים במדריך הציבורי, שליחת בקשות חיבור ומעקב סטטוס</p>
+        </div>
+      </div>
+      <section class="glass-card coach-link-card" id="traineeCoachLinkCard">
+        <div class="card-header-flex">
+          <div>
+            <span class="eyebrow">ליווי מקצועי</span>
+            <h2>בחירת מאמן וחיבור</h2>
+          </div>
+        </div>
+        <p id="traineeCoachLinkStatus" class="coach-link-status">טוען חיבור למאמן…</p>
+        <div id="traineeCoachActiveBox" class="coach-link-active" hidden></div>
+        <form id="traineeCoachLinkForm" class="coach-link-form" hidden>
+          <label>חיפוש מאמנים
+            <input id="traineeCoachSearchInput" type="search" autocomplete="off" placeholder="חיפוש לפי שם">
+          </label>
+          <label>בחירת מאמן
+            <select id="traineeCoachSelect">
+              <option value="">טוען מאמנים…</option>
+            </select>
+          </label>
+          <button class="btn-action-primary" id="traineeCoachLinkBtn" type="submit">שליחת בקשת חיבור</button>
+        </form>
+        <div id="traineeConnectionRequests" class="coach-pending-list"></div>
+        <div id="traineePermissionRequests" class="coach-pending-list"></div>
+        <div id="traineePermissionScopes" class="coach-pending-list"></div>
+      </section>
+    </section>
+
     <!-- TAB 5: COACH DASHBOARD (עמודת המאמן הבלעדית) -->
     <section class="tab-pane" id="tab-coach">
       <div id="coachAccessNotice" class="coach-access-notice" role="status" hidden>לוח המאמן זמין רק בתצוגת trainer_admin המקומית. הגדרת תפקיד בדפדפן אינה RBAC מאובטח.</div>
@@ -535,7 +554,13 @@
           </section>
         </div>
         <div class="coach-tools-row">
-          <label>חיפוש מתאמנים <input id="coachTraineeSearch" type="search" placeholder="שם מתאמן..."></label>
+          <div class="coach-search-control-wrap">
+            <label for="coachTraineeSearch">חיפוש מתאמנים</label>
+            <div class="coach-search-input-wrap">
+              <input id="coachTraineeSearch" type="search" placeholder="חיפוש מתאמן (למשל 'בר')..." autocomplete="off">
+              <div id="coachTraineeSearchResults" class="coach-search-results-dropdown" hidden></div>
+            </div>
+          </div>
           <label>סינון פעילות <select id="coachTraineeFilter"><option value="all">כולם</option><option value="active">התאמנו היום</option><option value="inactive">טרם התאמנו היום</option></select></label>
           <label>בחירת מתאמן <select id="coachTraineeSelect"></select></label>
           <button class="btn-action-primary" id="coachBuildProgramBtn" type="button">＋ בניית תוכנית</button>
@@ -1264,52 +1289,6 @@
             <span>התחברות / הרשמה עם חשבון Google</span>
           </button>
         </form>
-
-        <!-- Fast Accounts Bar: Real Accounts & Demo Accounts -->
-        <div class="auth-demo-section">
-          <span class="auth-demo-title">כניסה מהירה בלחיצה לחשבונות אמת בענן (Firebase Live):</span>
-          <div class="auth-demo-pills" style="margin-bottom: 12px;">
-            <button type="button" class="auth-demo-pill" data-real-account="true" data-demo-role="coach" data-demo-email="coach.real@fitpulse.com" data-demo-pass="TrainerPass123!" data-demo-name="Coach Alex Cohen" style="border: 1px solid rgba(245, 158, 11, 0.4); background: rgba(245, 158, 11, 0.08);">
-              <span class="demo-avatar coach">👑</span>
-              <div class="demo-info">
-                <strong>מאמן (חשבון אמת)</strong>
-                <small>coach.real@fitpulse.com</small>
-              </div>
-            </button>
-            <button type="button" class="auth-demo-pill" data-real-account="true" data-demo-role="trainee" data-demo-email="trainee.real@fitpulse.com" data-demo-pass="TraineePass123!" data-demo-name="Jordan Trainee" style="border: 1px solid rgba(56, 189, 248, 0.4); background: rgba(56, 189, 248, 0.08);">
-              <span class="demo-avatar trainee">🏋️</span>
-              <div class="demo-info">
-                <strong>מתאמן (חשבון אמת)</strong>
-                <small>trainee.real@fitpulse.com</small>
-              </div>
-            </button>
-          </div>
-
-          <span class="auth-demo-title" style="font-size: 0.76rem; color: var(--text-dim);">חשבונות הדגמה לוקאליים מהירים:</span>
-          <div class="auth-demo-pills">
-            <button type="button" class="auth-demo-pill" data-demo-role="trainee" data-demo-email="daniel@fitpulse.com" data-demo-name="דניאל כהן">
-              <span class="demo-avatar">דכ</span>
-              <div class="demo-info">
-                <strong>מתאמן דמו</strong>
-                <small>דניאל כהן</small>
-              </div>
-            </button>
-            <button type="button" class="auth-demo-pill" data-demo-role="coach" data-demo-email="coach@fitpulse.com" data-demo-name="מאמן ראשי">
-              <span class="demo-avatar coach">👑</span>
-              <div class="demo-info">
-                <strong>מאמן דמו</strong>
-                <small>ניהול מתאמנים</small>
-              </div>
-            </button>
-            <button type="button" class="auth-demo-pill" data-demo-role="manager" data-demo-email="manager@fitpulse.com" data-demo-name="מנהל מערכת">
-              <span class="demo-avatar manager">🛡️</span>
-              <div class="demo-info">
-                <strong>מנהל מערכת</strong>
-                <small>סמכות ענן</small>
-              </div>
-            </button>
-          </div>
-        </div>
 
         <div class="auth-cloud-badge">
           <span class="pulse-dot"></span>

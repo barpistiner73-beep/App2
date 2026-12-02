@@ -3,14 +3,16 @@ const fs = require('fs');
 const path = require('path');
 const db = require('./database');
 
-const PORT = process.env.PORT || 3000;
-const PUBLIC_DIR = __dirname;
+const PORT = Number(process.env.PORT) || 3000;
+const HOST = process.env.HOST || '0.0.0.0';
+const PUBLIC_DIR = path.join(__dirname, 'public');
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.js': 'application/javascript; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
+  '.webmanifest': 'application/manifest+json; charset=utf-8',
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
@@ -27,7 +29,7 @@ function sendJson(res, statusCode, data) {
     'Cache-Control': 'no-cache, no-store, must-revalidate',
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type'
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization'
   });
   res.end(JSON.stringify(data));
 }
@@ -54,13 +56,14 @@ function parseJsonBody(req) {
 }
 
 // Background task: Auto-close past open daily reports every 10 minutes
-setInterval(() => {
+const autoCloseInterval = setInterval(() => {
   try {
     db.autoClosePastReports();
   } catch (err) {
     console.error('[Server] Auto-close background error:', err.message);
   }
 }, 10 * 60 * 1000);
+if (typeof autoCloseInterval.unref === 'function') autoCloseInterval.unref();
 
 // Firebase ID Token verification & payload extractor
 function verifyAuthToken(req) {
@@ -111,7 +114,7 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(204, {
       'Access-Control-Allow-Origin': '*',
       'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-      'Access-Control-Allow-Headers': 'Content-Type'
+      'Access-Control-Allow-Headers': 'Content-Type, Authorization'
     });
     res.end();
     return;
@@ -120,6 +123,17 @@ const server = http.createServer(async (req, res) => {
   // --- API Routes ---
   if (pathname.startsWith('/api/')) {
     try {
+      // GET /api/health (Cloud Run / Hosting health check)
+      if (pathname === '/api/health' && method === 'GET') {
+        return sendJson(res, 200, {
+          success: true,
+          status: 'ok',
+          service: 'fitpulse-api',
+          port: PORT,
+          timestamp: new Date().toISOString()
+        });
+      }
+
       // GET /api/coaches (Discoverable coaches with role === 'coach' or isTrainer === true)
       if (pathname === '/api/coaches' && method === 'GET') {
         const authUser = verifyAuthToken(req);
@@ -526,20 +540,28 @@ const server = http.createServer(async (req, res) => {
       // POST /api/reports/save (Auto-save / draft update)
       if (pathname === '/api/reports/save' && method === 'POST') {
         const body = await parseJsonBody(req);
-        if (!body.traineeId || !body.date) {
+        const traineeId = body?.traineeId || body?.userId || body?.report?.traineeId;
+        const date = body?.date || body?.report?.date;
+        if (!traineeId || !date) {
           return sendJson(res, 400, { success: false, error: 'Missing traineeId or date' });
         }
-        const saved = db.saveReport(body);
+        const reportData = body.report || body;
+        reportData.traineeId = traineeId;
+        reportData.date = date;
+        const saved = db.saveReport(reportData);
         return sendJson(res, 200, { success: true, report: saved });
       }
 
       // POST /api/reports/finalize (Manual end-of-day submit)
       if (pathname === '/api/reports/finalize' && method === 'POST') {
         const body = await parseJsonBody(req);
-        if (!body.traineeId || !body.date) {
+        const traineeId = body?.traineeId || body?.userId || body?.report?.traineeId;
+        const date = body?.date || body?.report?.date;
+        if (!traineeId || !date) {
           return sendJson(res, 400, { success: false, error: 'Missing traineeId or date' });
         }
-        const finalized = db.finalizeReport(body.traineeId, body.date);
+        const reportData = body.report || body;
+        const finalized = db.finalizeReport(traineeId, date, reportData);
         return sendJson(res, 200, { success: true, report: finalized });
       }
 
@@ -642,14 +664,56 @@ const server = http.createServer(async (req, res) => {
     }
   }
 
-  // --- Static File Serving ---
+  // --- Static File Serving (Strictly public/ only, private .json & source files blocked) ---
   let reqPath = pathname;
+  try {
+    reqPath = decodeURIComponent(reqPath);
+  } catch (e) {
+    res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('400 Bad Request');
+    return;
+  }
   if (reqPath === '/' || reqPath === '') {
     reqPath = '/index.html';
   }
 
-  const safeSuffix = path.normalize(reqPath).replace(/^(\.\.[\/\\])+/, '');
-  const filePath = path.join(PUBLIC_DIR, safeSuffix);
+  const normalizedPosix = reqPath.replace(/\\/g, '/');
+  const blockedPrivatePaths = [
+    '/server.js',
+    '/database.js',
+    '/organize-trainees-data.js',
+    '/package.json',
+    '/package-lock.json',
+    '/firebase.json',
+    '/firestore.rules',
+    '/firestore.indexes.json',
+    '/skills-lock.json',
+    '/run-server.bat'
+  ];
+  const lowerPosix = normalizedPosix.toLowerCase();
+  const hasDotSegment = lowerPosix.split('/').some(seg => seg.startsWith('.') && seg.length > 1);
+  const isBlockedJson = lowerPosix.endsWith('.json') && lowerPosix !== '/manifest.json';
+  const isBlockedDir = lowerPosix.startsWith('/data/trainees/') ||
+    lowerPosix === '/data/fitpulse_db.json' ||
+    lowerPosix.startsWith('/test/') ||
+    lowerPosix.startsWith('/backend/') ||
+    lowerPosix.startsWith('/scripts/');
+
+  if (hasDotSegment || blockedPrivatePaths.includes(lowerPosix) || isBlockedJson || isBlockedDir) {
+    res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('403 Forbidden');
+    return;
+  }
+
+  const safeSuffix = path.normalize(reqPath).replace(/^(\.\.[\/\\])+/, '').replace(/^[\/\\]+/, '');
+  const resolvedPublic = path.resolve(PUBLIC_DIR);
+  const filePath = path.resolve(resolvedPublic, safeSuffix);
+
+  if (filePath !== resolvedPublic && !filePath.startsWith(resolvedPublic + path.sep)) {
+    res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('403 Forbidden');
+    return;
+  }
 
   fs.stat(filePath, (err, stats) => {
     if (err || !stats.isFile()) {
@@ -659,7 +723,9 @@ const server = http.createServer(async (req, res) => {
     }
 
     const ext = path.extname(filePath).toLowerCase();
-    const contentType = MIME_TYPES[ext] || 'application/octet-stream';
+    const contentType = lowerPosix === '/manifest.json'
+      ? 'application/manifest+json; charset=utf-8'
+      : (MIME_TYPES[ext] || 'application/octet-stream');
 
     res.writeHead(200, {
       'Content-Type': contentType,
@@ -672,6 +738,10 @@ const server = http.createServer(async (req, res) => {
   });
 });
 
-server.listen(PORT, () => {
-  console.log(`FitPulse server with Daily Reports API running at http://localhost:${PORT}`);
-});
+if (require.main === module) {
+  server.listen(PORT, HOST, () => {
+    console.log(`FitPulse server with Daily Reports API running at http://${HOST}:${PORT}`);
+  });
+}
+
+module.exports = { server, PUBLIC_DIR };

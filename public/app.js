@@ -260,7 +260,21 @@
     return `${formatNumber(item[nutrient])}${unit}`;
   }
 
+  function isSystemManagerEmail(email) {
+    const lower = String(email || '').trim().toLowerCase();
+    return lower === 'liorworkout7@gmail.com' || lower === 'manager@fitpulse.com';
+  }
+
+  function apiUrl(path) {
+    if (window.FitPulseFirebase?.apiUrl) return window.FitPulseFirebase.apiUrl(path);
+    const cleanPath = String(path || '').startsWith('/') ? String(path) : `/${String(path || '')}`;
+    const base = String(window.FITPULSE_API_BASE_URL ||
+      document.querySelector('meta[name="fitpulse-api-base-url"]')?.getAttribute('content') || '').trim().replace(/\/+$/, '');
+    return base ? `${base}${cleanPath}` : cleanPath;
+  }
+
   function getUserRole() {
+    if (isSystemManagerEmail(state.currentUser?.email)) return 'manager';
     const domain = window.FitPulseDomain;
     const raw = state.currentUser?.role || state.profile.role;
     if (domain && typeof domain.normalizeRole === 'function') {
@@ -424,6 +438,7 @@
     if (tabId === 'tab-progress') drawWeightChart();
     if (tabId === 'tab-equivalents') renderEquivalentExerciseManager();
     if (tabId === 'tab-dashboard') renderTraineeTasks(true);
+    if (tabId === 'tab-coach-search') renderTraineeCoachLinkCard();
     if (tabId === 'tab-daily-report') renderDailyReportTab();
     if (tabId === 'tab-coach') renderCoach();
     if (tabId === 'tab-app-manager') renderAppManager();
@@ -744,6 +759,197 @@
     const summary = byId('todaySummary');
     if (summary) summary.textContent = `${formatNumber(target ? (totals.calories / target) * 100 : 0)}% מיעד הקלוריות · ${todayWorkouts().length} אימונים היום`;
     renderTraineeTasks();
+  }
+
+  let cloudHydrationUid = null;
+
+  async function hydrateUserCloudData(force = false) {
+    const fb = window.FitPulseFirebase;
+    const uid = fb?.currentUid?.() || getAuthUserId();
+    if (!fb?.isConfigured || !uid || isManagerRole()) return;
+    if (!force && cloudHydrationUid === uid) return;
+    cloudHydrationUid = uid;
+
+    try {
+      const [foodRes, workoutRes, reportRes, metricRes, goalRes] = await Promise.allSettled([
+        fb.getPersonalFoodLogs ? fb.getPersonalFoodLogs(250) : Promise.resolve([]),
+        fb.getMyWorkoutLogs ? fb.getMyWorkoutLogs(100) : Promise.resolve([]),
+        fb.getMyDailyReports ? fb.getMyDailyReports(30) : Promise.resolve([]),
+        fb.getMyBodyMetrics ? fb.getMyBodyMetrics(60) : Promise.resolve([]),
+        fb.getMyActiveNutritionGoal ? fb.getMyActiveNutritionGoal() : Promise.resolve(null)
+      ]);
+
+      let changed = false;
+
+      // 1. Hydrate foodLogs across devices
+      if (foodRes.status === 'fulfilled' && Array.isArray(foodRes.value) && foodRes.value.length) {
+        foodRes.value.forEach(entry => {
+          const dateKey = String(entry.logDate || '').slice(0, 10);
+          if (!dateKey || !entry.name) return;
+          const existing = Array.isArray(state.nutritionLogs[dateKey]) ? state.nutritionLogs[dateKey] : [];
+          const entryId = entry.foodLogId || entry.id;
+          const loggedAtMs = entry.loggedAt?.toMillis ? entry.loggedAt.toMillis() : Date.parse(entry.loggedAt || '');
+          const timeStr = Number.isFinite(loggedAtMs)
+            ? new Date(loggedAtMs).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit', hour12: false })
+            : '12:00';
+          const dup = existing.some(m =>
+            (entryId && (m.foodLogId === entryId || m.id === entryId)) ||
+            (m.name === entry.name && Math.round(Number(m.calories) || 0) === Math.round(Number(entry.calories) || 0) && m.time === timeStr)
+          );
+          if (!dup) {
+            existing.push({
+              id: entryId || `cloud_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+              foodLogId: entryId,
+              foodId: entry.foodId || null,
+              name: entry.name,
+              grams: Number(entry.grams) || 100,
+              amount: Number(entry.grams) || 100,
+              unitName: 'גרם',
+              calories: Number(entry.calories) || 0,
+              protein: Number(entry.protein) || 0,
+              carbs: Number(entry.carbs) || 0,
+              fat: Number(entry.fat) || 0,
+              saturatedFats: Number(entry.saturatedFats) || 0,
+              transFats: Number(entry.transFats) || 0,
+              sodium: Number(entry.sodium) || 0,
+              potassium: Number(entry.potassium) || 0,
+              calcium: Number(entry.calcium) || 0,
+              iron: Number(entry.iron) || 0,
+              vitaminC: Number(entry.vitaminC) || 0,
+              omega3: Number(entry.omega3) || 0,
+              omega6: Number(entry.omega6) || 0,
+              source: entry.source || 'Cloud Firestore',
+              time: timeStr
+            });
+            state.nutritionLogs[dateKey] = existing;
+            changed = true;
+          }
+        });
+        if (changed) writeStorage(STORAGE_KEYS.nutrition, state.nutritionLogs);
+      }
+
+      // 2. Hydrate dailyReports across devices (also enriches workouts/water/sleep/weight)
+      if (reportRes.status === 'fulfilled' && Array.isArray(reportRes.value) && reportRes.value.length) {
+        let repChanged = false;
+        let woChanged = false;
+        let waterChanged = false;
+        let sleepChanged = false;
+        reportRes.value.forEach(rep => {
+          if (!rep || !rep.date) return;
+          const localKey = rep.id || `${rep.traineeId || uid}_${rep.date}`;
+          if (!state.dailyReports[localKey]) {
+            state.dailyReports[localKey] = rep;
+            repChanged = true;
+          }
+          const waterMl = rep.metrics?.waterMl ?? (rep.checkIn?.waterLiters ? rep.checkIn.waterLiters * 1000 : null);
+          if (waterMl && !state.waterLogs[rep.date]) {
+            state.waterLogs[rep.date] = Number(waterMl);
+            waterChanged = true;
+          }
+          const sleepHrs = rep.metrics?.sleepHours ?? rep.checkIn?.sleepHours;
+          if (sleepHrs && !state.sleepLogs[rep.date]) {
+            state.sleepLogs[rep.date] = Number(sleepHrs);
+            sleepChanged = true;
+          }
+          if (Array.isArray(rep.workouts) && rep.workouts.length) {
+            const dayWos = Array.isArray(state.workoutLogs[rep.date]) ? state.workoutLogs[rep.date] : [];
+            rep.workouts.forEach(wo => {
+              if (!wo || dayWos.some(d => d.id === wo.id || (d.name === wo.name && d.time === wo.time))) return;
+              dayWos.push(wo);
+              state.workoutLogs[rep.date] = dayWos;
+              woChanged = true;
+            });
+          }
+        });
+        if (repChanged) { writeStorage(STORAGE_KEYS.dailyReports, state.dailyReports); changed = true; }
+        if (waterChanged) { writeStorage(STORAGE_KEYS.water, state.waterLogs); changed = true; }
+        if (sleepChanged) { writeStorage(STORAGE_KEYS.sleep, state.sleepLogs); changed = true; }
+        if (woChanged) { writeStorage(STORAGE_KEYS.workouts, state.workoutLogs); changed = true; }
+      }
+
+      // 3. Hydrate workoutLogs collection across devices
+      if (workoutRes.status === 'fulfilled' && Array.isArray(workoutRes.value) && workoutRes.value.length) {
+        let woChanged = false;
+        workoutRes.value.forEach(doc => {
+          let parsed = null;
+          try {
+            if (typeof doc.completionNotes === 'string' && doc.completionNotes.startsWith('{')) {
+              parsed = JSON.parse(doc.completionNotes);
+            }
+          } catch (e) {}
+          const completedMs = doc.completedAt?.toMillis ? doc.completedAt.toMillis() : Date.parse(doc.completedAt || '');
+          const dateKey = parsed?.date || (Number.isFinite(completedMs) ? localDateKey(new Date(completedMs)) : null);
+          if (!dateKey) return;
+          const dayWos = Array.isArray(state.workoutLogs[dateKey]) ? state.workoutLogs[dateKey] : [];
+          const woId = parsed?.id || doc.workoutLogId || doc.id;
+          if (!dayWos.some(w => w.id === woId)) {
+            dayWos.push({
+              id: woId,
+              routineId: parsed?.routineId || doc.templateId || 'custom',
+              name: parsed?.name || 'אימון מתועד',
+              completedAt: Number.isFinite(completedMs) ? new Date(completedMs).toISOString() : new Date().toISOString(),
+              time: parsed?.time || (Number.isFinite(completedMs) ? new Date(completedMs).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit', hour12: false }) : ''),
+              durationMinutes: Number(parsed?.durationMinutes) || 45,
+              completedSets: Number(parsed?.completedSets) || 0,
+              totalSets: Number(parsed?.totalSets) || 0,
+              totalVolume: Number(parsed?.totalVolume) || 0,
+              primaryMuscleSetCounts: parsed?.primaryMuscleSetCounts || {}
+            });
+            state.workoutLogs[dateKey] = dayWos;
+            woChanged = true;
+          }
+        });
+        if (woChanged) { writeStorage(STORAGE_KEYS.workouts, state.workoutLogs); changed = true; }
+      }
+
+      // 4. Hydrate bodyMetrics weights
+      if (metricRes.status === 'fulfilled' && Array.isArray(metricRes.value) && metricRes.value.length) {
+        let wtChanged = false;
+        metricRes.value.forEach(m => {
+          const w = Number(m.weightKg);
+          if (!Number.isFinite(w)) return;
+          const ms = m.measuredAt?.toMillis ? m.measuredAt.toMillis() : Date.parse(m.measuredAt || '');
+          if (!Number.isFinite(ms)) return;
+          const dateKey = localDateKey(new Date(ms));
+          if (!state.weightLogs.some(entry => entry.date === dateKey && Number(entry.weight) === w)) {
+            state.weightLogs = state.weightLogs.filter(entry => entry.date !== dateKey);
+            state.weightLogs.push({ date: dateKey, weight: w });
+            wtChanged = true;
+          }
+        });
+        if (wtChanged) {
+          state.weightLogs.sort((a, b) => a.date.localeCompare(b.date));
+          const latest = state.weightLogs[state.weightLogs.length - 1];
+          if (latest) state.profile.weight = latest.weight;
+          writeStorage(STORAGE_KEYS.weights, state.weightLogs);
+          writeStorage(STORAGE_KEYS.profile, state.profile);
+          changed = true;
+        }
+      }
+
+      // 5. Hydrate coach-assigned nutrition goal
+      if (goalRes.status === 'fulfilled' && goalRes.value) {
+        const g = goalRes.value;
+        if (Number(g.targetCalories) > 0) {
+          state.profile.targetCalories = Number(g.targetCalories);
+          if (Number.isFinite(Number(g.targetProteinGrams))) state.profile.targetProtein = Number(g.targetProteinGrams);
+          if (Number.isFinite(Number(g.targetCarbsGrams))) state.profile.targetCarbs = Number(g.targetCarbsGrams);
+          if (Number.isFinite(Number(g.targetFatsGrams))) state.profile.targetFat = Number(g.targetFatsGrams);
+          writeStorage(STORAGE_KEYS.profile, state.profile);
+          changed = true;
+        }
+      }
+
+      if (changed) {
+        renderDashboard();
+        renderNutrition();
+        renderWorkoutsTab();
+        renderProgress();
+        if (state.activeTab === 'tab-daily-report') renderDailyReportTab();
+      }
+    } catch (err) {
+      console.warn('[FitPulse] Cloud hydration notice:', err.message);
+    }
   }
 
   let traineeTaskRenderVersion = 0;
@@ -2817,17 +3023,28 @@
       if (writeStorage(STORAGE_KEYS.weights, state.weightLogs) &&
         writeStorage(STORAGE_KEYS.profile, state.profile)) {
         renderProgress();
-        if (window.FitPulseFirebase?.getSignedInUid?.()) {
+        syncDailyReportDraft();
+        const activeUid = getAuthUserId();
+        if (activeUid && window.FitPulseFirebase) {
           try {
-            const completedTask = await window.FitPulseFirebase.completeWeightCheckTask(weight);
+            const completedTask = window.FitPulseFirebase.completeWeightCheckTask
+              ? await window.FitPulseFirebase.completeWeightCheckTask(weight)
+              : null;
             if (completedTask) {
               await renderTraineeTasks(true);
-              alert('השקילה נשמרה ומשימת המאמן הושלמה.');
+              showToast('השקילה נשמרה ומשימת המאמן הושלמה ✅');
+            } else {
+              if (window.FitPulseFirebase.addBodyMetricWeight) {
+                await window.FitPulseFirebase.addBodyMetricWeight(weight);
+              }
+              showToast('השקילה נשמרה בענן בהצלחה ✅');
             }
           } catch (error) {
             console.error('Could not complete weigh-in task.', error);
-            alert(`השקילה נשמרה במכשיר, אך לא ניתן היה לעדכן את משימת המאמן: ${error.message}`);
+            showToast(`השקילה נשמרה במכשיר, אך לא ניתן היה לעדכן את משימת המאמן: ${error.message}`, 'error');
           }
+        } else {
+          showToast('השקילה נשמרה בהצלחה ✅');
         }
       }
     });
@@ -2937,8 +3154,18 @@
   // ==========================================================================
   let dailyReportSaveTimeout = null;
 
+  function getActiveTraineeId() {
+    return state.profile?.demoTraineeId ||
+      state.currentUser?.traineeId ||
+      state.currentUser?.uid ||
+      state.currentUser?.id ||
+      window.FitPulseFirebase?.currentUid?.() ||
+      'client_1';
+  }
+
   function getOrCreateDailyReport(traineeId, date) {
-    const localKey = `${traineeId}_${date}`;
+    const effectiveTraineeId = traineeId || getActiveTraineeId();
+    const localKey = `${effectiveTraineeId}_${date}`;
     const existing = state.dailyReports[localKey];
 
     const meals = (state.nutritionLogs[date] || []).map(m => ({
@@ -2991,27 +3218,47 @@
 
     const isPast = date < state.currentDate;
     const status = existing?.status || (isPast ? 'auto_closed' : 'draft');
+    const userId = state.currentUser?.uid || state.currentUser?.id || effectiveTraineeId;
+    const coachId = state.activeCoachId || null;
+
+    const rawMetrics = {
+      morningWeightKg: existing?.metrics?.morningWeightKg ?? existing?.checkIn?.morningWeight ?? (state.weightLogs.find(w => w.date === date)?.weight || null),
+      sleepHours: existing?.metrics?.sleepHours ?? existing?.checkIn?.sleepHours ?? (state.sleepLogs[date] || 7.5),
+      sleepQuality: existing?.metrics?.sleepQuality ?? existing?.checkIn?.sleepQuality ?? 8,
+      waterMl: existing?.metrics?.waterMl ?? (existing?.checkIn?.waterLiters ? existing.checkIn.waterLiters * 1000 : (state.waterLogs[date] || 2500)),
+      steps: existing?.metrics?.steps ?? existing?.checkIn?.steps ?? 9000,
+      energyLevel: existing?.metrics?.energyLevel ?? existing?.checkIn?.energyLevel ?? 4,
+      hungerLevel: existing?.metrics?.hungerLevel ?? existing?.checkIn?.hungerLevel ?? 2,
+      stressLevel: existing?.metrics?.stressLevel ?? existing?.checkIn?.stressLevel ?? 2,
+      digestion: existing?.metrics?.digestion ?? existing?.checkIn?.digestion ?? 'good',
+      traineeNotes: existing?.metrics?.traineeNotes ?? existing?.checkIn?.notes ?? ''
+    };
+
+    const harmonizedCheckIn = {
+      morningWeight: rawMetrics.morningWeightKg,
+      waterLiters: rawMetrics.waterMl ? (rawMetrics.waterMl / 1000) : 2.5,
+      sleepHours: rawMetrics.sleepHours,
+      sleepQuality: rawMetrics.sleepQuality,
+      steps: rawMetrics.steps,
+      digestion: rawMetrics.digestion,
+      energyLevel: rawMetrics.energyLevel,
+      hungerLevel: rawMetrics.hungerLevel,
+      stressLevel: rawMetrics.stressLevel,
+      notes: rawMetrics.traineeNotes
+    };
 
     const report = {
       id: localKey,
-      traineeId,
+      traineeId: effectiveTraineeId,
+      userId,
+      coachId,
       date,
       status,
       createdAt: existing?.createdAt || new Date().toISOString(),
       updatedAt: new Date().toISOString(),
       finalizedAt: status === 'draft' ? null : (existing?.finalizedAt || `${date}T23:59:59.000Z`),
-      metrics: {
-        morningWeightKg: existing?.metrics?.morningWeightKg ?? (state.weightLogs.find(w => w.date === date)?.weight || null),
-        sleepHours: existing?.metrics?.sleepHours ?? (state.sleepLogs[date] || 7.5),
-        sleepQuality: existing?.metrics?.sleepQuality ?? 8,
-        waterMl: existing?.metrics?.waterMl ?? (state.waterLogs[date] || 2500),
-        steps: existing?.metrics?.steps ?? 9000,
-        energyLevel: existing?.metrics?.energyLevel ?? 4,
-        hungerLevel: existing?.metrics?.hungerLevel ?? 2,
-        stressLevel: existing?.metrics?.stressLevel ?? 2,
-        digestion: existing?.metrics?.digestion ?? 'good',
-        traineeNotes: existing?.metrics?.traineeNotes ?? ''
-      },
+      checkIn: harmonizedCheckIn,
+      metrics: rawMetrics,
       nutrition: {
         totalCalories: totalCals,
         totalProtein: totalProt,
@@ -3033,8 +3280,8 @@
   }
 
   function syncDailyReportDraft() {
-    const traineeId = state.profile.demoTraineeId || 'client_1';
-    const date = state.currentDate;
+    const traineeId = getActiveTraineeId();
+    const date = state.dailyReportDate || state.currentDate;
     const report = getOrCreateDailyReport(traineeId, date);
 
     if (dailyReportSaveTimeout) clearTimeout(dailyReportSaveTimeout);
@@ -3063,7 +3310,7 @@
   }
 
   async function finalizeDailyReport() {
-    const traineeId = state.profile.demoTraineeId || 'client_1';
+    const traineeId = getActiveTraineeId();
     const date = state.dailyReportDate || state.currentDate;
     const report = getOrCreateDailyReport(traineeId, date);
     report.status = 'finalized';
@@ -3074,9 +3321,9 @@
     state.dailyReports[localKey] = report;
     writeStorage(STORAGE_KEYS.dailyReports, state.dailyReports);
 
-    // 1. Finalize in Firebase Cloud Firestore if configured
+    // 1. Finalize in Firebase Cloud Firestore if configured (passes full report so doc is created if needed)
     if (window.FitPulseFirebase?.isConfigured) {
-      await window.FitPulseFirebase.finalizeReport(report.id || `${traineeId}_${date}`);
+      await window.FitPulseFirebase.finalizeReport(report);
     }
 
     // 2. Finalize in local REST API
@@ -3084,7 +3331,7 @@
       const res = await fetch('/api/reports/finalize', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ traineeId, date })
+        body: JSON.stringify({ traineeId, date, report })
       });
       if (res.ok) {
         const data = await res.json();
@@ -3095,15 +3342,15 @@
     }
 
     renderDailyReportTab();
-    alert('דוח הפעילות היומי ננעל, נחתם ונשלח בהצלחה למאמן!');
+    showToast('דוח הפעילות היומי ננעל, נחתם ונשלח בהצלחה למאמן! 📋');
   }
 
   async function renderDailyReportTab() {
-    const traineeId = state.profile.demoTraineeId || 'client_1';
+    const traineeId = getActiveTraineeId();
     const date = state.dailyReportDate || state.currentDate;
 
-    // Fetch latest from server or fallback
-    let report = null;
+    // Fetch latest from local cache, server, or cloud Firestore
+    let report = state.dailyReports[`${traineeId}_${date}`] || null;
     try {
       const res = await fetch(`/api/reports/${traineeId}/${date}`);
       if (res.ok) {
@@ -3116,6 +3363,17 @@
     } catch (err) {
       // Offline fallback
     }
+
+    if (!report && window.FitPulseFirebase?.isConfigured && window.FitPulseFirebase.getReport) {
+      try {
+        const cloudRep = await window.FitPulseFirebase.getReport(traineeId, date);
+        if (cloudRep) {
+          report = cloudRep;
+          state.dailyReports[`${traineeId}_${date}`] = report;
+        }
+      } catch (cErr) {}
+    }
+
     if (!report) {
       report = getOrCreateDailyReport(traineeId, date);
     }
@@ -3178,19 +3436,21 @@
     if (byId('reportWeightWaterSummary')) byId('reportWeightWaterSummary').textContent = `${weightStr} · ${waterStr}`;
     if (byId('reportSleepSummary')) byId('reportSleepSummary').textContent = `שינה: ${report.metrics?.sleepHours || '--'} שעות (איכות: ${report.metrics?.sleepQuality || '--'}/10)`;
 
-    // 5. Check-in Form Inputs
-    if (byId('checkinWeight')) byId('checkinWeight').value = report.metrics?.morningWeightKg || '';
-    if (byId('checkinWater')) byId('checkinWater').value = report.metrics?.waterMl || '';
-    if (byId('checkinSleepHours')) byId('checkinSleepHours').value = report.metrics?.sleepHours || '';
-    if (byId('checkinSleepQuality')) byId('checkinSleepQuality').value = report.metrics?.sleepQuality || 8;
-    if (byId('checkinSleepQualityVal')) byId('checkinSleepQualityVal').textContent = `${report.metrics?.sleepQuality || 8}/10`;
-    if (byId('checkinSteps')) byId('checkinSteps').value = report.metrics?.steps || '';
-    if (byId('checkinDigestion')) byId('checkinDigestion').value = report.metrics?.digestion || 'good';
-    if (byId('checkinNotes')) byId('checkinNotes').value = report.metrics?.traineeNotes || '';
+    // 5. Check-in Form Inputs (supporting both metrics and checkIn)
+    const m = report.metrics || {};
+    const c = report.checkIn || {};
+    if (byId('checkinWeight')) byId('checkinWeight').value = m.morningWeightKg ?? c.morningWeight ?? '';
+    if (byId('checkinWater')) byId('checkinWater').value = m.waterMl ?? (c.waterLiters ? c.waterLiters * 1000 : '');
+    if (byId('checkinSleepHours')) byId('checkinSleepHours').value = m.sleepHours ?? c.sleepHours ?? '';
+    if (byId('checkinSleepQuality')) byId('checkinSleepQuality').value = m.sleepQuality ?? c.sleepQuality ?? 8;
+    if (byId('checkinSleepQualityVal')) byId('checkinSleepQualityVal').textContent = `${m.sleepQuality ?? c.sleepQuality ?? 8}/10`;
+    if (byId('checkinSteps')) byId('checkinSteps').value = m.steps ?? c.steps ?? '';
+    if (byId('checkinDigestion')) byId('checkinDigestion').value = m.digestion || c.digestion || 'good';
+    if (byId('checkinNotes')) byId('checkinNotes').value = m.traineeNotes || c.notes || '';
 
     // Rating pills
     ['energy', 'hunger', 'stress'].forEach(ratingType => {
-      const val = report.metrics?.[`${ratingType}Level`] || (ratingType === 'energy' ? 4 : (ratingType === 'hunger' ? 2 : 1));
+      const val = m[`${ratingType}Level`] ?? c[`${ratingType}Level`] ?? (ratingType === 'energy' ? 4 : (ratingType === 'hunger' ? 2 : 1));
       const container = byId(`${ratingType}RatingPills`);
       if (container) {
         container.querySelectorAll('.rating-pill').forEach(btn => {
@@ -3352,8 +3612,10 @@
         console.warn('[Coach] Permission lookup notice:', pErr);
       }
 
-      canEditNutrition = (scope?.status === 'active' && scope.categories?.nutrition_logs === true) || Boolean(activeLink);
-      canEditWorkouts = (scope?.status === 'active' && scope.categories?.workout_history === true) || Boolean(activeLink);
+      const hasNutritionScope = scope?.status === 'active' && scope.categories?.nutrition_logs === true;
+      const hasWorkoutScope = scope?.status === 'active' && scope.categories?.workout_history === true;
+      canEditNutrition = hasNutritionScope || Boolean(activeLink);
+      canEditWorkouts = hasWorkoutScope || Boolean(activeLink);
 
       // Load Nutrition Targets
       if (canEditNutrition) {
@@ -3374,7 +3636,9 @@
             if (fats) fats.value = String(trainee.targetFats || trainee.targets?.fats || 70);
           }
           if (targetStatus) {
-            targetStatus.textContent = 'הרשאת תזונה פעילה · ניתן לצפות ולערוך את יעדי המתאמן.';
+            targetStatus.textContent = hasNutritionScope
+              ? 'הרשאת תזונה פעילה · ניתן לצפות ולערוך את יעדי המתאמן.'
+              : 'מחובר למתאמן · ניתן להגדיר ולעדכן יעדי תזונה עבור המתאמן.';
             targetStatus.style.color = '#22c55e';
           }
         } catch (goalErr) {
@@ -3401,7 +3665,9 @@
             plans = await window.FitPulseFirebase.getCoachWeeklyPlan(trainee.id);
           }
           if (workoutStatus) {
-            workoutStatus.textContent = plans.length ? `התוכנית השבועית נטענה (${plans.length} אימונים).` : 'אין אימונים משויכים עדיין.';
+            workoutStatus.textContent = plans.length
+              ? `התוכנית השבועית נטענה (${plans.length} אימונים).`
+              : (hasWorkoutScope ? 'אין אימונים משויכים עדיין.' : 'מחובר למתאמן · ניתן לבנות ולשייך תוכנית אימונים.');
             workoutStatus.style.color = '#22c55e';
           }
         } catch (planErr) {
@@ -3475,6 +3741,84 @@
     }
   }
 
+  function updateCoachSearchDropdown() {
+    const searchInput = byId('coachTraineeSearch');
+    const searchResults = byId('coachTraineeSearchResults');
+    if (!searchInput || !searchResults) return;
+    const query = (searchInput.value || '').trim().toLocaleLowerCase();
+    const trainees = state._cachedCoachTrainees || FIT_DATA.coachTrainees || [];
+
+    searchResults.replaceChildren();
+    if (query.length === 0) {
+      searchResults.hidden = true;
+      return;
+    }
+
+    const candidateMatches = trainees.filter(trainee => {
+      const nameMatch = (trainee.name || '').toLocaleLowerCase().includes(query);
+      const emailMatch = (trainee.email || '').toLocaleLowerCase().includes(query);
+      const idMatch = (trainee.id || '').toLocaleLowerCase().includes(query);
+      return nameMatch || emailMatch || idMatch;
+    });
+
+    searchResults.hidden = false;
+    if (candidateMatches.length === 0) {
+      const empty = createElement('div', 'coach-search-empty-note', `לא נמצאו מתאמנים תואמים עבור "${query}"`);
+      searchResults.append(empty);
+    } else {
+      candidateMatches.slice(0, 8).forEach(trainee => {
+        const item = createElement('div', 'coach-search-result-item');
+        item.setAttribute('role', 'button');
+        item.setAttribute('tabindex', '0');
+
+        const meta = createElement('div', 'coach-search-result-meta');
+        const avatar = createAvatarElement(trainee.avatar, trainee.name, 'coach-avatar');
+        avatar.style.width = '36px';
+        avatar.style.height = '36px';
+        avatar.style.minWidth = '36px';
+        avatar.style.minHeight = '36px';
+
+        const info = createElement('div', 'coach-search-result-info');
+        info.append(
+          createElement('strong', '', trainee.name),
+          createElement('span', '', trainee.email || trainee.id)
+        );
+        meta.append(avatar, info);
+
+        const badge = createElement('span',
+          `coach-search-result-badge ${trainee.hasWorkedOutToday ? 'badge-active' : 'badge-inactive'}`,
+          trainee.hasWorkedOutToday ? 'התאמן היום ✅' : 'טרם התאמן ⏳'
+        );
+
+        const selectBtn = createElement('button', 'coach-search-result-btn', 'בחר מתאמן');
+        selectBtn.type = 'button';
+
+        const chooseTrainee = (e) => {
+          e?.stopPropagation?.();
+          state.selectedTraineeId = trainee.id;
+          const sel = byId('coachTraineeSelect');
+          if (sel) sel.value = trainee.id;
+          searchResults.hidden = true;
+          searchInput.value = trainee.name;
+          showToast(`נבחר המתאמן: ${trainee.name} 👤`);
+          renderCoach();
+        };
+
+        item.addEventListener('click', chooseTrainee);
+        item.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            chooseTrainee(e);
+          }
+        });
+        selectBtn.addEventListener('click', chooseTrainee);
+
+        item.append(meta, badge, selectBtn);
+        searchResults.append(item);
+      });
+    }
+  }
+
   async function renderCoach() {
     const isTrainer = isTrainerRole();
     if (byId('coachAccessNotice')) byId('coachAccessNotice').hidden = isTrainer;
@@ -3540,8 +3884,9 @@
       trainees = [];
     }
 
+    // Cache trainees for lightweight search dropdown updates
+    state._cachedCoachTrainees = trainees;
     const searchInput = byId('coachTraineeSearch');
-    const searchResults = byId('coachTraineeSearchResults');
     const query = (searchInput?.value || '').trim().toLocaleLowerCase();
     const activityFilter = byId('coachTraineeFilter');
     if (activityFilter) activityFilter.value = state.coachActivityFilter;
@@ -3559,70 +3904,8 @@
         (state.coachActivityFilter === 'active' ? trainee.hasWorkedOutToday : !trainee.hasWorkedOutToday);
     });
 
-    // Populate Search Results Dropdown
-    if (searchResults) {
-      searchResults.replaceChildren();
-      if (query.length > 0) {
-        searchResults.hidden = false;
-        if (candidateMatches.length === 0) {
-          const empty = createElement('div', 'coach-search-empty-note', `לא נמצאו מתאמנים תואמים עבור "${query}"`);
-          searchResults.append(empty);
-        } else {
-          candidateMatches.slice(0, 8).forEach(trainee => {
-            const item = createElement('div', 'coach-search-result-item');
-            item.setAttribute('role', 'button');
-            item.setAttribute('tabindex', '0');
-
-            const meta = createElement('div', 'coach-search-result-meta');
-            const avatar = createAvatarElement(trainee.avatar, trainee.name, 'coach-avatar');
-            avatar.style.width = '36px';
-            avatar.style.height = '36px';
-            avatar.style.minWidth = '36px';
-            avatar.style.minHeight = '36px';
-
-            const info = createElement('div', 'coach-search-result-info');
-            info.append(
-              createElement('strong', '', trainee.name),
-              createElement('span', '', trainee.email || trainee.id)
-            );
-            meta.append(avatar, info);
-
-            const badge = createElement('span',
-              `coach-search-result-badge ${trainee.hasWorkedOutToday ? 'badge-active' : 'badge-inactive'}`,
-              trainee.hasWorkedOutToday ? 'התאמן היום ✅' : 'טרם התאמן ⏳'
-            );
-
-            const selectBtn = createElement('button', 'coach-search-result-btn', 'בחר מתאמן');
-            selectBtn.type = 'button';
-
-            const chooseTrainee = (e) => {
-              e?.stopPropagation?.();
-              state.selectedTraineeId = trainee.id;
-              const sel = byId('coachTraineeSelect');
-              if (sel) sel.value = trainee.id;
-              searchResults.hidden = true;
-              if (searchInput) searchInput.value = trainee.name;
-              showToast(`נבחר המתאמן: ${trainee.name} 👤`);
-              renderCoach();
-            };
-
-            item.addEventListener('click', chooseTrainee);
-            item.addEventListener('keydown', (e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                chooseTrainee(e);
-              }
-            });
-            selectBtn.addEventListener('click', chooseTrainee);
-
-            item.append(meta, badge, selectBtn);
-            searchResults.append(item);
-          });
-        }
-      } else {
-        searchResults.hidden = true;
-      }
-    }
+    // Render search dropdown using the lightweight function
+    updateCoachSearchDropdown();
 
     // 2. Trainee Selector Dropdown (Populate with filtered candidates if query exists, or all)
     const select = byId('coachTraineeSelect');
@@ -3677,6 +3960,8 @@
         if (goal) {
           if (goal.targetCalories) currentTrainee.targetCalories = goal.targetCalories;
           if (goal.targetProteinGrams) currentTrainee.targetProtein = goal.targetProteinGrams;
+          if (goal.targetCarbsGrams) currentTrainee.targetCarbs = goal.targetCarbsGrams;
+          if (goal.targetFatsGrams) currentTrainee.targetFat = goal.targetFatsGrams;
         }
       } catch (gErr) {}
     }
@@ -3751,7 +4036,7 @@
     if (!reports.length && (isDemoCoach || canViewReports)) {
       // Local fallback
       reports = Object.values(state.dailyReports || {})
-        .filter(r => r.traineeId === state.selectedTraineeId)
+        .filter(r => r.traineeId === state.selectedTraineeId || r.userId === state.selectedTraineeId)
         .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
     }
 
@@ -3828,15 +4113,31 @@
         state.activeReportsUnsub = null;
       }
       state.activeReportsUnsub = window.FitPulseFirebase.subscribeToTraineeReports(state.selectedTraineeId, rangeDays, (cloudReports) => {
-        renderCoachReportsTable(cloudReports || [], currentTrainee);
+        let finalReports = cloudReports || [];
+        if (!finalReports.length) {
+          finalReports = (reports && reports.length) ? reports : Object.values(state.dailyReports || {})
+            .filter(r => r.traineeId === state.selectedTraineeId || r.userId === state.selectedTraineeId)
+            .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+        }
+        renderCoachReportsTable(finalReports, currentTrainee);
       }, error => {
-        console.error('[Coach] Trainee report query was denied or failed:', error);
-        state.coachDailyReportAccess = false;
-        state.coachHistoricalReports = [];
-        renderCoachReportsTable([], currentTrainee);
-        const emptyState = byId('coachReportsEmptyState');
-        if (emptyState) emptyState.textContent = 'לא ניתן לטעון דוחות ללא הרשאה פעילה.';
-        if (byId('coachReportDetailModal')) byId('coachReportDetailModal').hidden = true;
+        console.warn('[Coach] Trainee report query notice, falling back to local/server:', error);
+        if (reports && reports.length) {
+          renderCoachReportsTable(reports, currentTrainee);
+        } else {
+          const fallback = Object.values(state.dailyReports || {})
+            .filter(r => r.traineeId === state.selectedTraineeId || r.userId === state.selectedTraineeId)
+            .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+          if (fallback.length) {
+            renderCoachReportsTable(fallback, currentTrainee);
+          } else {
+            state.coachHistoricalReports = [];
+            renderCoachReportsTable([], currentTrainee);
+            const emptyState = byId('coachReportsEmptyState');
+            if (emptyState) emptyState.textContent = 'לא ניתן לטעון דוחות ללא הרשאה פעילה.';
+            if (byId('coachReportDetailModal')) byId('coachReportDetailModal').hidden = true;
+          }
+        }
       });
     } else if (typeof state.activeReportsUnsub === 'function') {
       state.activeReportsUnsub();
@@ -4033,16 +4334,28 @@
     const grid1 = createElement('div', 'drilldown-metrics-grid');
 
     const m = report.metrics || {};
+    const c = report.checkIn || {};
+    const weightVal = m.morningWeightKg ?? c.morningWeight;
+    const waterVal = m.waterMl ?? (c.waterLiters ? c.waterLiters * 1000 : null);
+    const sleepHrs = m.sleepHours ?? c.sleepHours;
+    const sleepQual = m.sleepQuality ?? c.sleepQuality;
+    const stepsVal = m.steps ?? c.steps;
+    const energyVal = m.energyLevel ?? c.energyLevel;
+    const hungerVal = m.hungerLevel ?? c.hungerLevel;
+    const stressVal = m.stressLevel ?? c.stressLevel;
+    const digestionVal = m.digestion || c.digestion;
+    const notesVal = m.traineeNotes || c.notes;
+
     const metricItems = [
-      ['משקל בוקר', m.morningWeightKg ? `${m.morningWeightKg} ק"ג` : 'לא דווח'],
-      ['שתיית מים', m.waterMl ? `${formatNumber(m.waterMl)} מ"ל` : 'לא דווח'],
-      ['שעות שינה', m.sleepHours ? `${m.sleepHours} שעות` : 'לא דווח'],
-      ['איכות שינה', m.sleepQuality ? `${m.sleepQuality}/10` : 'לא דווח'],
-      ['צעדים / פעילות', m.steps ? `${formatNumber(m.steps)}` : 'לא דווח'],
-      ['רמת אנרגיה', m.energyLevel ? `${m.energyLevel}/5` : 'לא דווח'],
-      ['רמת רעב', m.hungerLevel ? `${m.hungerLevel}/5` : 'לא דווח'],
-      ['רמת סטרס', m.stressLevel ? `${m.stressLevel}/5` : 'לא דווח'],
-      ['מערכת עיכול', m.digestion === 'good' ? 'תקין (ללא נפיחות)' : (m.digestion === 'bloated' ? 'נפיחות קלה' : 'רגיל')]
+      ['משקל בוקר', weightVal ? `${weightVal} ק"ג` : 'לא דווח'],
+      ['שתיית מים', waterVal ? `${formatNumber(waterVal)} מ"ל` : 'לא דווח'],
+      ['שעות שינה', sleepHrs ? `${sleepHrs} שעות` : 'לא דווח'],
+      ['איכות שינה', sleepQual ? `${sleepQual}/10` : 'לא דווח'],
+      ['צעדים / פעילות', stepsVal ? `${formatNumber(stepsVal)}` : 'לא דווח'],
+      ['רמת אנרגיה', energyVal ? `${energyVal}/5` : 'לא דווח'],
+      ['רמת רעב', hungerVal ? `${hungerVal}/5` : 'לא דווח'],
+      ['רמת סטרס', stressVal ? `${stressVal}/5` : 'לא דווח'],
+      ['מערכת עיכול', digestionVal === 'good' ? 'תקין (ללא נפיחות)' : (digestionVal === 'bloated' ? 'נפיחות קלה' : 'רגיל')]
     ];
     metricItems.forEach(([label, val]) => {
       const box = createElement('div', 'drilldown-metric-box');
@@ -4051,8 +4364,8 @@
     });
     sec1.append(grid1);
 
-    if (m.traineeNotes) {
-      const notesBox = createElement('div', 'drilldown-trainee-notes', `הערות אישיות מהמתאמן: "${m.traineeNotes}"`);
+    if (notesVal) {
+      const notesBox = createElement('div', 'drilldown-trainee-notes', `הערות אישיות מהמתאמן: "${notesVal}"`);
       notesBox.style.marginTop = '12px';
       sec1.append(notesBox);
     }
@@ -4237,12 +4550,33 @@
     return status || '';
   }
 
+  function isVerifiedActiveCoachRecord(coach) {
+    if (!coach || typeof coach !== 'object') return false;
+    if (window.FitPulseFirebase?.isVerifiedActiveCoach) {
+      return window.FitPulseFirebase.isVerifiedActiveCoach(coach, { fromDirectory: Boolean(coach._fromDirectory) });
+    }
+    const role = String(coach.role || '').trim().toLowerCase();
+    if (role === 'trainee' || role === 'manager' || role === 'admin') return false;
+    const isCoach = role === 'coach' || role === 'trainer' || (!role && coach.isTrainer === true);
+    if (!isCoach) return false;
+    const status = String(coach.status || '').trim().toLowerCase();
+    const approvalStatus = String(coach.approvalStatus || '').trim().toLowerCase();
+    if (['pending_approval', 'pending', 'rejected', 'suspended', 'disabled'].includes(status)) return false;
+    if (['pending', 'rejected'].includes(approvalStatus)) return false;
+    if (coach.approved === false) return false;
+    const isActive = status === 'active' || status === 'approved' || (!status && approvalStatus === 'approved');
+    if (!isActive) return false;
+    if (coach.isPublicVisible === false || coach.isDiscoverable === false) return false;
+    return true;
+  }
+
   function populateTraineeCoachSelect(filterText = '') {
     const select = byId('traineeCoachSelect');
     if (!select) return;
     const currentVal = select.value;
     const q = String(filterText || '').trim().toLowerCase();
-    const available = (state.availableCoaches || []).filter(c => {
+    const verifiedPool = (state.availableCoaches || []).filter(isVerifiedActiveCoachRecord);
+    const available = verifiedPool.filter(c => {
       if (!q) return true;
       const haystack = `${c.name || ''} ${c.displayName || ''} ${c.specialty || ''} ${c.email || ''}`.toLowerCase();
       return haystack.includes(q);
@@ -4252,8 +4586,16 @@
     if (!available.length) {
       const option = document.createElement('option');
       option.value = '';
-      option.textContent = q ? 'לא נמצאו מאמנים תואמים לחיפוש' : 'לא נמצאו מאמנים במדריך הציבורי';
+      option.textContent = q
+        ? `לא נמצאו מאמנים מאושרים התואמים לחיפוש "${filterText.trim()}"`
+        : 'אין כרגע מאמנים פעילים ומאושרים במדריך הציבורי';
       select.append(option);
+      const statusEl = byId('traineeCoachLinkStatus');
+      if (statusEl && !byId('traineeCoachActiveBox')?.hidden === false) {
+        statusEl.textContent = q
+          ? `לא נמצאו מאמנים פעילים ומאושרים עבור "${filterText.trim()}". נסו לחפש שם או התמחות אחרים.`
+          : 'אין כרגע מאמנים פעילים ומאושרים במדריך הציבורי.';
+      }
     } else {
       const defaultOption = document.createElement('option');
       defaultOption.value = '';
@@ -4285,6 +4627,11 @@
       });
       if (currentVal && available.some(c => (c.id || c.userId) === currentVal)) {
         select.value = currentVal;
+      }
+      const statusEl = byId('traineeCoachLinkStatus');
+      const form = byId('traineeCoachLinkForm');
+      if (statusEl && form && !form.hidden) {
+        statusEl.textContent = `נמצאו ${seenIds.size} מאמנים פעילים ומאושרים במדריך הציבורי.`;
       }
     }
   }
@@ -4433,12 +4780,18 @@
           navTabBtn.style.display = traineeMode ? '' : 'none';
         }
 
-        state.availableCoaches = coaches.filter(coach => coach.id !== uid && coach.userId !== uid);
+        state.availableCoaches = (coaches || []).filter(coach =>
+          coach.id !== uid && coach.userId !== uid && isVerifiedActiveCoachRecord(coach)
+        );
         populateTraineeCoachSelect(byId('traineeCoachSearchInput')?.value || '');
         if (statusEl) {
-          statusEl.textContent = pending
-            ? `נשלחה בקשת חיבור אל ${pending.coachDisplayName || 'המאמן'} וממתינה לאישור.`
-            : 'בחרו מאמן מהמדריך הציבורי כדי לשלוח בקשת חיבור.';
+          if (pending) {
+            statusEl.textContent = `נשלחה בקשת חיבור אל ${pending.coachDisplayName || 'המאמן'} וממתינה לאישור.`;
+          } else if (!state.availableCoaches.length) {
+            statusEl.textContent = 'אין כרגע מאמנים פעילים ומאושרים במדריך הציבורי.';
+          } else {
+            statusEl.textContent = 'בחרו מאמן מהמדריך הציבורי כדי לשלוח בקשת חיבור.';
+          }
         }
       }
       if (connectionStateUnavailable && statusEl) {
@@ -4806,7 +5159,8 @@
 
         const permissionStatus = byId('coachPermissionRequestStatus');
         if (permissionStatus) {
-          const selectedT = trainees.find(t => t.id === state.selectedTraineeId);
+          const cachedTrainees = state._cachedCoachTrainees || FIT_DATA.coachTrainees || [];
+          const selectedT = cachedTrainees.find(t => t.id === state.selectedTraineeId);
           const traineeDisplayName = selectedT?.name || state.selectedTraineeId || 'המתאמן הנבחר';
           const descP = permForm.querySelector('p');
           if (descP) descP.textContent = `בחרו קטגוריות לשליחת בקשה עבור המתאמן: ${traineeDisplayName}. המתאמן יאשר כל הרשאה בנפרד.`;
@@ -6210,6 +6564,9 @@
     };
     state.workoutLogs[state.currentDate] = [...todayWorkouts(), workout];
     const saved = writeStorage(STORAGE_KEYS.workouts, state.workoutLogs);
+    if (window.FitPulseFirebase?.addWorkoutLog && getAuthUserId()) {
+      window.FitPulseFirebase.addWorkoutLog({ ...workout, date: state.currentDate }).catch(() => {});
+    }
     syncDailyReportDraft();
     state.activeSession = null;
     hideRestHud();
@@ -6643,8 +7000,10 @@
             return;
           }
           const previousRole = state.currentUser.role;
-          const role = ['manager', 'admin'].includes(profile.role) ? 'manager' :
-            (profile.role === 'coach' || profile.isTrainer === true ? 'coach' : 'trainee');
+          const role = isSystemManagerEmail(state.currentUser.email || profile.email)
+            ? 'manager'
+            : (['manager', 'admin'].includes(profile.role) ? 'manager' :
+              (profile.role === 'coach' || profile.isTrainer === true ? 'coach' : 'trainee'));
           state.currentUser = {
             ...state.currentUser,
             role,
@@ -6685,12 +7044,14 @@
     }
 
     renderAll();
+    hydrateUserCloudData(true);
   }
 
   function logoutUser() {
     const prevUser = state.currentUser;
     if (typeof profileListenerUnsubscribe === 'function') profileListenerUnsubscribe();
     profileListenerUnsubscribe = null;
+    cloudHydrationUid = null;
     state.currentUser = null;
     sessionStorage.removeItem('fitpulse_auth_session');
     localStorage.removeItem('fitpulse_auth_session');
@@ -6754,8 +7115,10 @@
             if (window.FitPulseFirebase?.getUserProfile) {
               profile = await window.FitPulseFirebase.getUserProfile(user.uid);
             }
-            const role = ['manager', 'admin'].includes(profile?.role) ? 'manager' :
-              (profile?.role === 'coach' || profile?.isTrainer === true ? 'coach' : 'trainee');
+            const role = isSystemManagerEmail(user.email || profile?.email)
+              ? 'manager'
+              : (['manager', 'admin'].includes(profile?.role) ? 'manager' :
+                (profile?.role === 'coach' || profile?.isTrainer === true ? 'coach' : 'trainee'));
             authenticatedUser = {
               id: user.uid,
               email: user.email || emailInput,
@@ -6927,8 +7290,10 @@
         }
 
         // 3. Existing APPROVED user -> Direct Login!
-        const role = ['manager', 'admin'].includes(profile?.role) ? 'manager' :
-          (profile?.role === 'coach' || profile?.isTrainer === true ? 'coach' : 'trainee');
+        const role = isSystemManagerEmail(user.email || profile?.email)
+          ? 'manager'
+          : (['manager', 'admin'].includes(profile?.role) ? 'manager' :
+            (profile?.role === 'coach' || profile?.isTrainer === true ? 'coach' : 'trainee'));
         const appUser = {
           id: user.uid,
           name: profile?.fullName || user.displayName || user.email.split('@')[0],
@@ -7265,6 +7630,9 @@
             }
             showAuthView('login');
             return;
+          }
+          if (state.currentUser?.id === authUser.uid) {
+            hydrateUserCloudData();
           }
         } catch (error) {
           console.error('[Auth] Could not verify account status.', error);
@@ -8132,12 +8500,19 @@
     });
     byId('coachTaskForm')?.addEventListener('submit', async event => {
       event.preventDefault();
+      const formEl = event.currentTarget;
+      const submitBtn = formEl.querySelector('button[type="submit"]');
+      const origLabel = submitBtn?.textContent;
       const status = byId('coachTaskStatus');
       const traineeId = state.selectedTraineeId;
       const validated = window.FitPulseDomain?.validateCoachTask?.({
         type: byId('coachTaskType')?.value,
         title: byId('coachTaskTitle')?.value
       });
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'שולח משימה...';
+      }
       try {
         if (!traineeId) throw new Error('בחרו מתאמן מחובר לפני שליחת משימה.');
         if (!validated?.ok) throw new Error(validated?.error || 'פרטי המשימה אינם תקינים.');
@@ -8146,20 +8521,26 @@
           status.style.color = '#f59e0b';
         }
         await window.FitPulseFirebase.createCoachTask(traineeId, validated.task.type, validated.task.title);
-        const currentTrainee = FIT_DATA.coachTrainees?.find(t => t.id === traineeId) || { id: traineeId };
+        const currentTrainee = (state._cachedCoachTrainees || FIT_DATA.coachTrainees || []).find(t => t.id === traineeId) || { id: traineeId };
         await renderCoachTaskHistory(currentTrainee, false);
         if (status) {
           status.textContent = `המשימה "${validated.task.title}" נשלחה בהצלחה למתאמן! ✅`;
           status.style.color = '#22c55e';
         }
         showToast('משימת המאמן נשלחה בהצלחה ✅');
-        event.currentTarget.reset();
+        formEl.reset();
         if (byId('coachTaskTitle')) byId('coachTaskTitle').value = 'נדרשת שקילה';
       } catch (error) {
         console.error('Could not assign coach task.', error);
         if (status) {
           status.textContent = error.message || 'שליחת המשימה נכשלה.';
           status.style.color = '#ef4444';
+        }
+        showToast(error.message || 'שליחת המשימה נכשלה.', 'error');
+      } finally {
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          if (origLabel) submitBtn.textContent = origLabel;
         }
       }
     });
@@ -8299,6 +8680,9 @@
     byId('coachEditorAddWorkoutBtn')?.addEventListener('click', () => openCoachWorkoutEditor());
     byId('coachNutritionTargetsForm')?.addEventListener('submit', async event => {
       event.preventDefault();
+      const formEl = event.currentTarget;
+      const submitBtn = formEl.querySelector('button[type="submit"]');
+      const origLabel = submitBtn?.textContent;
       const status = byId('coachNutritionTargetsStatus');
       const traineeId = state.selectedTraineeId;
       const targets = {
@@ -8307,6 +8691,10 @@
         targetCarbsGrams: Number(byId('coachTargetCarbs')?.value),
         targetFatsGrams: Number(byId('coachTargetFats')?.value)
       };
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'שומר יעדים...';
+      }
       try {
         if (!traineeId) throw new Error('בחרו מתאמן לפני שמירת היעדים.');
         if (!Number.isFinite(targets.targetCalories) || targets.targetCalories <= 0 || targets.targetCalories > 15000 ||
@@ -8364,6 +8752,12 @@
           status.textContent = `לא ניתן לשמור יעדים: ${error.message || error}`;
           status.style.color = '#ef4444';
         }
+        showToast(`שמירת היעדים נכשלה: ${error.message || error}`, 'error');
+      } finally {
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          if (origLabel) submitBtn.textContent = origLabel;
+        }
       }
     });
     byId('manageEquivalentExercisesBtn')?.addEventListener('click', () => setTab('tab-equivalents'));
@@ -8406,7 +8800,7 @@
     });
     const coachSearchInputEl = byId('coachTraineeSearch');
     coachSearchInputEl?.addEventListener('input', () => {
-      renderCoach();
+      updateCoachSearchDropdown();
     });
     coachSearchInputEl?.addEventListener('keydown', event => {
       if (event.key === 'Enter') {
@@ -8476,7 +8870,7 @@
       const el = byId(id);
       if (!el) return;
       const handler = () => {
-        const traineeId = state.profile.demoTraineeId || 'client_1';
+        const traineeId = getActiveTraineeId();
         const date = state.dailyReportDate || state.currentDate;
         const report = getOrCreateDailyReport(traineeId, date);
         report.metrics[prop] = isNumber ? (parseFloat(el.value) || null) : el.value;
@@ -8504,7 +8898,7 @@
       container.querySelectorAll('.rating-pill').forEach(btn => {
         btn.addEventListener('click', () => {
           const val = parseInt(btn.getAttribute('data-val'), 10);
-          const traineeId = state.profile.demoTraineeId || 'client_1';
+          const traineeId = getActiveTraineeId();
           const date = state.dailyReportDate || state.currentDate;
           const report = getOrCreateDailyReport(traineeId, date);
           report.metrics[`${ratingType}Level`] = val;
@@ -8604,6 +8998,12 @@
     if (shared) {
       setTab('tab-workouts');
       window.setTimeout(importRoutine, 0);
+    }
+    if ('serviceWorker' in navigator &&
+        (window.location.protocol === 'https:' || window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')) {
+      navigator.serviceWorker.register('/sw.js').catch(err => {
+        console.warn('[PWA] Service Worker registration notice:', err.message);
+      });
     }
   }
 

@@ -567,6 +567,8 @@ input::placeholder { color: #77849b; }
 .coach-search-control-wrap label { color: var(--text-muted); font-size: .76rem; }
 .coach-search-input-wrap { position: relative; width: 100%; }
 .coach-search-results-dropdown { position: absolute; top: calc(100% + 6px); left: 0; right: 0; z-index: 999; max-height: 320px; overflow-y: auto; background: var(--surface-card, #131b2e); border: 1px solid var(--border, rgba(148, 163, 184, 0.2)); border-radius: var(--radius-md, 10px); box-shadow: 0 14px 35px -5px rgba(0, 0, 0, 0.55), 0 8px 12px -6px rgba(0, 0, 0, 0.4); padding: 6px; display: flex; flex-direction: column; gap: 4px; backdrop-filter: blur(12px); }
+.coach-search-results-dropdown[hidden] { display: none !important; }
+.coach-search-results-dropdown:empty { display: none !important; }
 .coach-search-result-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border-radius: 8px; cursor: pointer; transition: background 0.15s ease, border-color 0.15s ease; border: 1px solid transparent; }
 .coach-search-result-item:hover, .coach-search-result-item:focus-within { background: rgba(147, 51, 234, 0.12); border-color: rgba(168, 85, 247, 0.3); }
 .coach-search-result-meta { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1 1 auto; }
@@ -1205,7 +1207,7 @@ input::placeholder { color: #77849b; }
 .coach-link-card { margin: 0 0 18px; }
 .coach-link-status { color: var(--text-muted); font-size: .82rem; }
 .coach-link-active { display: grid; gap: 4px; font-size: .9rem; margin-top: 10px; }
-.coach-link-form { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: end; }
+.coach-link-form { display: grid; grid-template-columns: 1fr 1fr auto; gap: 10px; align-items: end; }
 .coach-link-form[hidden], .coach-link-active[hidden] { display: none !important; }
 
 /* Trainee Connected Coach Badge (Non-interactive) */
@@ -3747,4 +3749,35 @@ input::placeholder { color: #77849b; }
   margin-top: 10px;
   padding-top: 10px;
   border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+/* Mobile & PWA Safe-Area RTL Polish */
+@supports (padding: max(0px)) {
+  .app-main {
+    padding-bottom: max(24px, env(safe-area-inset-bottom));
+  }
+}
+
+@media (max-width: 720px) {
+  .coach-link-form {
+    grid-template-columns: 1fr;
+  }
+  .coach-pending-actions {
+    flex-wrap: wrap;
+    width: 100%;
+  }
+  .coach-pending-actions > button {
+    flex: 1 1 120px;
+  }
+  .fitpulse-toast {
+    left: 16px;
+    right: 16px;
+    bottom: max(16px, env(safe-area-inset-bottom));
+    justify-content: center;
+    text-align: center;
+  }
+  .header-user-chip {
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
 }

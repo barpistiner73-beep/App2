@@ -714,7 +714,14 @@ class FitPulseDatabase {
   getReports(traineeId, { days = 14, startDate = null, endDate = null } = {}) {
     this.autoClosePastReports();
 
-    let list = Object.values(this.data.dailyReports).filter(r => r.traineeId === traineeId);
+    const tId = String(traineeId || '').trim();
+    let list = Object.values(this.data.dailyReports).filter(r => {
+      if (!r) return false;
+      if (r.traineeId === tId || r.userId === tId) return true;
+      if (tId === 'client_1' && (r.traineeId === 'usr_c1' || r.userId === 'usr_c1')) return true;
+      if (tId === 'usr_c1' && (r.traineeId === 'client_1' || r.userId === 'client_1')) return true;
+      return false;
+    });
 
     if (startDate) {
       list = list.filter(r => r.date >= startDate);
@@ -743,30 +750,59 @@ class FitPulseDatabase {
    * Saves or creates a daily report (auto-save or draft sync).
    */
   saveReport(reportData) {
-    if (!reportData || !reportData.traineeId || !reportData.date) {
+    if (!reportData || (!reportData.traineeId && !reportData.userId) || !reportData.date) {
       throw new Error('Report data must include traineeId and date');
     }
 
-    const key = `${reportData.traineeId}_${reportData.date}`;
+    const traineeId = reportData.traineeId || reportData.userId;
+    const key = `${traineeId}_${reportData.date}`;
     const existing = this.data.dailyReports[key] || {};
     const nowIso = new Date().toISOString();
+
+    const rawMetrics = { ...(existing.metrics || {}), ...(reportData.metrics || {}) };
+    const rawCheckIn = { ...(existing.checkIn || {}), ...(reportData.checkIn || {}) };
+
+    const harmonizedCheckIn = {
+      morningWeight: rawMetrics.morningWeightKg ?? rawCheckIn.morningWeight ?? null,
+      waterLiters: rawMetrics.waterMl ? (rawMetrics.waterMl / 1000) : (rawCheckIn.waterLiters ?? null),
+      sleepHours: rawMetrics.sleepHours ?? rawCheckIn.sleepHours ?? 7.5,
+      sleepQuality: rawMetrics.sleepQuality ?? rawCheckIn.sleepQuality ?? 8,
+      steps: rawMetrics.steps ?? rawCheckIn.steps ?? 9000,
+      digestion: rawMetrics.digestion ?? rawCheckIn.digestion ?? 'good',
+      energyLevel: rawMetrics.energyLevel ?? rawCheckIn.energyLevel ?? 4,
+      hungerLevel: rawMetrics.hungerLevel ?? rawCheckIn.hungerLevel ?? 2,
+      stressLevel: rawMetrics.stressLevel ?? rawCheckIn.stressLevel ?? 2,
+      notes: rawMetrics.traineeNotes ?? rawCheckIn.notes ?? ''
+    };
+    const harmonizedMetrics = {
+      morningWeightKg: rawCheckIn.morningWeight ?? rawMetrics.morningWeightKg ?? null,
+      waterMl: rawCheckIn.waterLiters ? (rawCheckIn.waterLiters * 1000) : (rawMetrics.waterMl ?? 2500),
+      sleepHours: rawCheckIn.sleepHours ?? rawMetrics.sleepHours ?? 7.5,
+      sleepQuality: rawCheckIn.sleepQuality ?? rawMetrics.sleepQuality ?? 8,
+      steps: rawCheckIn.steps ?? rawMetrics.steps ?? 9000,
+      digestion: rawCheckIn.digestion ?? rawMetrics.digestion ?? 'good',
+      energyLevel: rawCheckIn.energyLevel ?? rawMetrics.energyLevel ?? 4,
+      hungerLevel: rawCheckIn.hungerLevel ?? rawMetrics.hungerLevel ?? 2,
+      stressLevel: rawCheckIn.stressLevel ?? rawMetrics.stressLevel ?? 2,
+      traineeNotes: rawCheckIn.notes ?? rawMetrics.traineeNotes ?? ''
+    };
 
     const merged = {
       ...existing,
       ...reportData,
       id: key,
-      traineeId: reportData.traineeId,
+      traineeId,
+      userId: reportData.userId || existing.userId || traineeId,
+      coachId: reportData.coachId || existing.coachId || null,
       date: reportData.date,
       status: reportData.status || existing.status || 'draft',
-      createdAt: existing.createdAt || nowIso,
+      createdAt: existing.createdAt || reportData.createdAt || nowIso,
       updatedAt: nowIso,
       finalizedAt: reportData.status === 'finalized'
-        ? (existing.finalizedAt || nowIso)
+        ? (reportData.finalizedAt || existing.finalizedAt || nowIso)
         : (reportData.finalizedAt || existing.finalizedAt || null),
-      metrics: {
-        ...(existing.metrics || {}),
-        ...(reportData.metrics || {})
-      },
+      checkIn: harmonizedCheckIn,
+      metrics: harmonizedMetrics,
       nutrition: {
         ...(existing.nutrition || {}),
         ...(reportData.nutrition || {})
@@ -783,8 +819,18 @@ class FitPulseDatabase {
   /**
    * Manually finalizes and closes a daily report.
    */
-  finalizeReport(traineeId, date) {
+  finalizeReport(traineeId, date, reportData = null) {
     const key = `${traineeId}_${date}`;
+    if (reportData && (reportData.metrics || reportData.checkIn || reportData.nutrition || reportData.workouts)) {
+      return this.saveReport({
+        ...reportData,
+        traineeId,
+        date,
+        status: 'finalized',
+        finalizedAt: reportData.finalizedAt || new Date().toISOString()
+      });
+    }
+
     const existing = this.data.dailyReports[key];
     const nowIso = new Date().toISOString();
 
@@ -799,7 +845,7 @@ class FitPulseDatabase {
     }
 
     existing.status = 'finalized';
-    existing.finalizedAt = nowIso;
+    existing.finalizedAt = existing.finalizedAt || nowIso;
     existing.updatedAt = nowIso;
     this.save();
     this.saveReportToMonthlyFile(existing);
@@ -1210,17 +1256,31 @@ class FitPulseDatabase {
     return user;
   }
 
+  isVerifiedActiveCoach(u) {
+    if (!u || typeof u !== 'object') return false;
+    const role = String(u.role || '').trim().toLowerCase();
+    if (role === 'trainee' || role === 'manager' || role === 'admin') return false;
+    const isCoachRole = role === 'coach' || role === 'trainer' || (!role && u.isTrainer === true);
+    if (!isCoachRole) return false;
+
+    const status = String(u.status || '').trim().toLowerCase();
+    const approvalStatus = String(u.approvalStatus || '').trim().toLowerCase();
+    if (['pending_approval', 'pending', 'rejected', 'suspended', 'disabled'].includes(status)) return false;
+    if (['pending', 'rejected'].includes(approvalStatus)) return false;
+    if (u.approved === false) return false;
+
+    const isActiveStatus = status === 'active' || status === 'approved' || (!status && approvalStatus === 'approved');
+    if (!isActiveStatus) return false;
+
+    if (u.isPublicVisible === false || u.isDiscoverable === false) return false;
+    return true;
+  }
+
   getDiscoverableCoaches(searchQuery = '') {
     if (!Array.isArray(this.data.users)) return [];
     const query = String(searchQuery || '').trim().toLowerCase();
     return this.data.users
-      .filter(u => {
-        const isCoach = u.role === 'coach' || u.isTrainer === true;
-        const isActive = u.status === 'active' || !u.status;
-        const notRejected = u.approvalStatus !== 'rejected' && u.status !== 'rejected' && u.status !== 'suspended';
-        const isVisible = u.isPublicVisible !== false;
-        return isCoach && isActive && notRejected && isVisible;
-      })
+      .filter(u => this.isVerifiedActiveCoach(u))
       .map(u => ({
         id: u.id || u.userId,
         userId: u.id || u.userId,
@@ -1228,8 +1288,13 @@ class FitPulseDatabase {
         displayName: u.fullName || u.name || 'מאמן',
         email: u.email || '',
         specialty: u.specialty || 'אימון כושר ותזונת ספורט',
+        role: 'coach',
+        status: u.status || 'active',
+        approvalStatus: u.approvalStatus || 'approved',
+        approved: u.approved !== false,
         isTrainer: true,
-        isPublicVisible: u.isPublicVisible !== false
+        isPublicVisible: u.isPublicVisible !== false,
+        isDiscoverable: u.isDiscoverable !== false
       }))
       .filter(u => {
         if (!query) return true;

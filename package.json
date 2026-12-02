@@ -1,0 +1,12 @@
+{
+  "name": "fitpulse-api",
+  "version": "1.0.0",
+  "description": "FitPulse / CoachMe backend API and Cloud Run service",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

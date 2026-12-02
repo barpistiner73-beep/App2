@@ -22,6 +22,34 @@ const FitPulseFirebase = {
   analytics: null,
   unsubscribers: [],
 
+  resolveApiBaseUrl() {
+    if (typeof window !== 'undefined') {
+      const globalBase = String(window.FITPULSE_API_BASE_URL || '').trim();
+      if (globalBase) return globalBase.replace(/\/+$/, '');
+      if (typeof document !== 'undefined') {
+        const meta = document.querySelector('meta[name="fitpulse-api-base-url"]');
+        const metaBase = String(meta?.getAttribute('content') || '').trim();
+        if (metaBase) return metaBase.replace(/\/+$/, '');
+      }
+    }
+    return '';
+  },
+
+  apiUrl(path) {
+    const cleanPath = String(path || '').startsWith('/') ? String(path) : `/${String(path || '')}`;
+    const base = this.resolveApiBaseUrl();
+    return base ? `${base}${cleanPath}` : cleanPath;
+  },
+
+  isManagerEmail(email) {
+    const lower = String(email || '').trim().toLowerCase();
+    if (!lower) return false;
+    return lower === 'manager@fitpulse.com' ||
+      lower === 'liorworkout7@gmail.com' ||
+      lower.startsWith('admin@') ||
+      lower.startsWith('manager@');
+  },
+
   init() {
     if (!firebaseConfig.apiKey || firebaseConfig.apiKey.includes("YOUR_API_KEY")) {
       console.info("[FitPulse Firebase] Missing API key. Operating in local mode.");
@@ -117,10 +145,35 @@ const FitPulseFirebase = {
         }
       }
 
-      // If user DOES NOT exist in the database, do NOT create placeholder data!
-      // Return isNewUser: true so the frontend routes to the Onboarding / Account-Type page.
+      // If user DOES NOT exist in the database, check if recognized system manager first
       if (!profile) {
+        if (this.isManagerEmail(user.email)) {
+          const mgrProfile = {
+            userId: user.uid,
+            id: user.uid,
+            fullName: user.displayName || 'מנהל מערכת ראשי',
+            name: user.displayName || 'מנהל מערכת ראשי',
+            email: user.email,
+            role: 'manager',
+            isTrainer: true,
+            status: 'active',
+            approvalStatus: 'approved',
+            profileImageUrl: user.photoURL || null
+          };
+          this.logAudit('USER_LOGIN_GOOGLE', `כניסת מנהל מערכת עם Google: ${user.email} (${user.uid})`);
+          return { user, profile: mgrProfile, isNewUser: false, isPendingApproval: false };
+        }
         return { user, profile: null, isNewUser: true, isPendingApproval: false };
+      }
+
+      if (this.isManagerEmail(user.email)) {
+        profile = {
+          ...profile,
+          role: 'manager',
+          isTrainer: true,
+          status: 'active',
+          approvalStatus: 'approved'
+        };
       }
 
       // Strict Auth Guard: Immediately reject or suspend user and terminate session
@@ -153,11 +206,30 @@ const FitPulseFirebase = {
   },
 
   async getLoginProfile(user) {
+    let profile = null;
     if (this.db) {
-      const snapshot = await this.db.collection('users').doc(user.uid).get();
-      if (snapshot.exists) return snapshot.data();
+      try {
+        const snapshot = await this.db.collection('users').doc(user.uid).get();
+        if (snapshot.exists) profile = snapshot.data();
+      } catch (e) {}
     }
-    return this.getUserProfile(user.uid);
+    if (!profile) {
+      profile = await this.getUserProfile(user.uid);
+    }
+    if (this.isManagerEmail(user?.email)) {
+      return {
+        ...(profile || {}),
+        userId: user.uid,
+        id: user.uid,
+        fullName: profile?.fullName || user.displayName || 'מנהל מערכת ראשי',
+        email: user.email,
+        role: 'manager',
+        isTrainer: true,
+        status: 'active',
+        approvalStatus: 'approved'
+      };
+    }
+    return profile;
   },
 
   getAccountLoginRestriction(profile) {
@@ -494,15 +566,12 @@ const FitPulseFirebase = {
       const sessionUser = (window.FitPulseState && window.FitPulseState.currentUser) ||
         (typeof state !== 'undefined' && state?.currentUser) ||
         JSON.parse(sessionStorage.getItem('fitpulse_auth_session') || localStorage.getItem('fitpulse_auth_session') || 'null');
-      if (sessionUser && ['manager', 'admin'].includes(sessionUser.role)) {
+      if (sessionUser && (['manager', 'admin'].includes(sessionUser.role) || this.isManagerEmail(sessionUser.email))) {
         return true;
       }
     }
-    if (this.auth?.currentUser?.email) {
-      const email = this.auth.currentUser.email.toLowerCase();
-      if (email === 'manager@fitpulse.com' || email.startsWith('admin@') || email.startsWith('manager@')) {
-        return true;
-      }
+    if (this.auth?.currentUser?.email && this.isManagerEmail(this.auth.currentUser.email)) {
+      return true;
     }
     return false;
   },
@@ -511,8 +580,7 @@ const FitPulseFirebase = {
     if (this.isManagerSession()) return true;
     if (this.auth?.currentUser) {
       const actorUid = this.auth.currentUser.uid;
-      const email = (this.auth.currentUser.email || '').toLowerCase();
-      if (email === 'manager@fitpulse.com' || email.startsWith('admin@') || email.startsWith('manager@')) {
+      if (this.isManagerEmail(this.auth.currentUser.email)) {
         return true;
       }
       if (this.db) {
@@ -872,16 +940,70 @@ const FitPulseFirebase = {
     }
   },
 
-  // Save or update daily report draft in Firestore
+  // Save or update daily report draft in Firestore with local/server fallback
   async saveReportDraft(report) {
-    if (!this.isConfigured || !this.db) return false;
+    if (!report || !report.traineeId || !report.date) return false;
+    const docId = report.id || `${report.traineeId}_${report.date}`;
+
+    // Harmonize metrics and checkIn
+    const rawMetrics = report.metrics || {};
+    const rawCheckIn = report.checkIn || {};
+    const harmonizedCheckIn = {
+      morningWeight: rawMetrics.morningWeightKg ?? rawCheckIn.morningWeight ?? null,
+      waterLiters: rawMetrics.waterMl ? (rawMetrics.waterMl / 1000) : (rawCheckIn.waterLiters ?? null),
+      sleepHours: rawMetrics.sleepHours ?? rawCheckIn.sleepHours ?? 7.5,
+      sleepQuality: rawMetrics.sleepQuality ?? rawCheckIn.sleepQuality ?? 8,
+      steps: rawMetrics.steps ?? rawCheckIn.steps ?? 9000,
+      digestion: rawMetrics.digestion ?? rawCheckIn.digestion ?? 'good',
+      energyLevel: rawMetrics.energyLevel ?? rawCheckIn.energyLevel ?? 4,
+      hungerLevel: rawMetrics.hungerLevel ?? rawCheckIn.hungerLevel ?? 2,
+      stressLevel: rawMetrics.stressLevel ?? rawCheckIn.stressLevel ?? 2,
+      notes: rawMetrics.traineeNotes ?? rawCheckIn.notes ?? ''
+    };
+    const harmonizedMetrics = {
+      morningWeightKg: rawCheckIn.morningWeight ?? rawMetrics.morningWeightKg ?? null,
+      waterMl: rawCheckIn.waterLiters ? (rawCheckIn.waterLiters * 1000) : (rawMetrics.waterMl ?? 2500),
+      sleepHours: rawCheckIn.sleepHours ?? rawMetrics.sleepHours ?? 7.5,
+      sleepQuality: rawCheckIn.sleepQuality ?? rawMetrics.sleepQuality ?? 8,
+      steps: rawCheckIn.steps ?? rawMetrics.steps ?? 9000,
+      digestion: rawCheckIn.digestion ?? rawMetrics.digestion ?? 'good',
+      energyLevel: rawCheckIn.energyLevel ?? rawMetrics.energyLevel ?? 4,
+      hungerLevel: rawCheckIn.hungerLevel ?? rawMetrics.hungerLevel ?? 2,
+      stressLevel: rawCheckIn.stressLevel ?? rawMetrics.stressLevel ?? 2,
+      traineeNotes: rawCheckIn.notes ?? rawMetrics.traineeNotes ?? ''
+    };
+
+    const payload = {
+      ...report,
+      id: docId,
+      traineeId: report.traineeId,
+      userId: report.userId || this.currentUid() || report.traineeId,
+      date: report.date,
+      status: report.status || 'draft',
+      checkIn: harmonizedCheckIn,
+      metrics: harmonizedMetrics,
+      updatedAt: new Date().toISOString()
+    };
+    if (report.coachId) payload.coachId = report.coachId;
+
+    // Dual-write to local storage
     try {
-      const docId = report.id || `${report.traineeId}_${report.date}`;
-      const payload = {
-        ...report,
-        id: docId,
-        updatedAt: new Date().toISOString()
-      };
+      if (typeof window !== 'undefined' && window.localStorage) {
+        const stored = JSON.parse(window.localStorage.getItem('fitpulse_daily_reports') || '{}');
+        stored[docId] = payload;
+        window.localStorage.setItem('fitpulse_daily_reports', JSON.stringify(stored));
+      }
+    } catch (e) {}
+
+    // Dual-write to database.js
+    if (typeof window !== 'undefined' && window.FitPulseDatabase && typeof window.FitPulseDatabase.saveReport === 'function') {
+      try {
+        window.FitPulseDatabase.saveReport(payload);
+      } catch (e) {}
+    }
+
+    if (!this.isConfigured || !this.db) return true;
+    try {
       await this.db.collection('dailyReports').doc(docId).set(payload, { merge: true });
       return true;
     } catch (err) {
@@ -890,18 +1012,104 @@ const FitPulseFirebase = {
     }
   },
 
-  // Finalize daily report
-  async finalizeReport(docId) {
-    if (!this.isConfigured || !this.db) return false;
-    try {
-      await this.db.collection('dailyReports').doc(docId).update({
+  // Finalize daily report (supports passing docId or full report object)
+  async finalizeReport(docIdOrReport, maybeReport) {
+    const report = (typeof docIdOrReport === 'object' && docIdOrReport) ? docIdOrReport : (maybeReport || null);
+    const docId = typeof docIdOrReport === 'string' ? docIdOrReport : (report?.id || `${report?.traineeId}_${report?.date}`);
+
+    const nowIso = new Date().toISOString();
+    let payload = null;
+    if (report) {
+      const rawMetrics = report.metrics || {};
+      const rawCheckIn = report.checkIn || {};
+      payload = {
+        ...report,
+        id: docId,
+        traineeId: report.traineeId,
+        userId: report.userId || this.currentUid() || report.traineeId,
+        date: report.date,
         status: 'finalized',
-        finalizedAt: new Date().toISOString()
-      });
+        finalizedAt: report.finalizedAt || nowIso,
+        updatedAt: nowIso,
+        checkIn: {
+          morningWeight: rawMetrics.morningWeightKg ?? rawCheckIn.morningWeight ?? null,
+          waterLiters: rawMetrics.waterMl ? (rawMetrics.waterMl / 1000) : (rawCheckIn.waterLiters ?? null),
+          sleepHours: rawMetrics.sleepHours ?? rawCheckIn.sleepHours ?? 7.5,
+          sleepQuality: rawMetrics.sleepQuality ?? rawCheckIn.sleepQuality ?? 8,
+          steps: rawMetrics.steps ?? rawCheckIn.steps ?? 9000,
+          digestion: rawMetrics.digestion ?? rawCheckIn.digestion ?? 'good',
+          energyLevel: rawMetrics.energyLevel ?? rawCheckIn.energyLevel ?? 4,
+          hungerLevel: rawMetrics.hungerLevel ?? rawCheckIn.hungerLevel ?? 2,
+          stressLevel: rawMetrics.stressLevel ?? rawCheckIn.stressLevel ?? 2,
+          notes: rawMetrics.traineeNotes ?? rawCheckIn.notes ?? ''
+        },
+        metrics: {
+          morningWeightKg: rawCheckIn.morningWeight ?? rawMetrics.morningWeightKg ?? null,
+          waterMl: rawCheckIn.waterLiters ? (rawCheckIn.waterLiters * 1000) : (rawMetrics.waterMl ?? 2500),
+          sleepHours: rawCheckIn.sleepHours ?? rawMetrics.sleepHours ?? 7.5,
+          sleepQuality: rawCheckIn.sleepQuality ?? rawMetrics.sleepQuality ?? 8,
+          steps: rawCheckIn.steps ?? rawMetrics.steps ?? 9000,
+          digestion: rawCheckIn.digestion ?? rawMetrics.digestion ?? 'good',
+          energyLevel: rawCheckIn.energyLevel ?? rawMetrics.energyLevel ?? 4,
+          hungerLevel: rawCheckIn.hungerLevel ?? rawMetrics.hungerLevel ?? 2,
+          stressLevel: rawCheckIn.stressLevel ?? rawMetrics.stressLevel ?? 2,
+          traineeNotes: rawCheckIn.notes ?? rawMetrics.traineeNotes ?? ''
+        }
+      };
+      if (report.coachId) payload.coachId = report.coachId;
+    } else {
+      payload = {
+        status: 'finalized',
+        finalizedAt: nowIso,
+        updatedAt: nowIso
+      };
+    }
+
+    // Local Storage dual-update
+    try {
+      if (typeof window !== 'undefined' && window.localStorage && docId) {
+        const stored = JSON.parse(window.localStorage.getItem('fitpulse_daily_reports') || '{}');
+        stored[docId] = { ...(stored[docId] || {}), ...payload };
+        window.localStorage.setItem('fitpulse_daily_reports', JSON.stringify(stored));
+      }
+    } catch (e) {}
+
+    // Database.js dual-update
+    if (typeof window !== 'undefined' && window.FitPulseDatabase && typeof window.FitPulseDatabase.saveReport === 'function' && payload.traineeId && payload.date) {
+      try {
+        window.FitPulseDatabase.saveReport(payload);
+      } catch (e) {}
+    }
+
+    if (!this.isConfigured || !this.db || !docId) return true;
+    try {
+      await this.db.collection('dailyReports').doc(docId).set(payload, { merge: true });
       return true;
     } catch (err) {
       console.error("[FitPulse Firebase] Error finalizing report:", err);
       return false;
+    }
+  },
+
+  // Get a single daily report from Firestore
+  async getReport(traineeId, date) {
+    if (!this.isConfigured || !this.db || !traineeId || !date) return null;
+    try {
+      const docId = `${traineeId}_${date}`;
+      const doc = await this.db.collection('dailyReports').doc(docId).get();
+      if (doc.exists) return doc.data();
+
+      // Query fallback
+      const snap = await this.db.collection('dailyReports')
+        .where('traineeId', '==', traineeId)
+        .where('date', '==', date)
+        .limit(1)
+        .get();
+      if (!snap.empty) return snap.docs[0].data();
+      return null;
+    } catch (err) {
+      console.warn("[FitPulse Firebase] Error getting daily report from Firestore:", err.message);
+      return null;
     }
   },
 
@@ -924,9 +1132,18 @@ const FitPulseFirebase = {
 
   // Real-time subscription to a trainee's daily reports (no composite index needed)
   subscribeToTraineeReports(traineeId, daysLimit, onUpdate, onError) {
-    if (!this.isConfigured || !this.db) return null;
+    if (!this.isConfigured || !this.db || !traineeId) return null;
 
-    const query = this.db.collection('dailyReports').where('traineeId', '==', traineeId);
+    const candidateIds = Array.isArray(traineeId) ? traineeId : [traineeId];
+    if (traineeId === 'client_1' && !candidateIds.includes('usr_c1')) candidateIds.push('usr_c1');
+    if (traineeId === 'usr_c1' && !candidateIds.includes('client_1')) candidateIds.push('client_1');
+
+    let query;
+    if (candidateIds.length === 1) {
+      query = this.db.collection('dailyReports').where('traineeId', '==', candidateIds[0]);
+    } else {
+      query = this.db.collection('dailyReports').where('traineeId', 'in', candidateIds.slice(0, 10));
+    }
 
     const unsub = query.onSnapshot(snapshot => {
       const reports = [];
@@ -934,7 +1151,7 @@ const FitPulseFirebase = {
         reports.push(doc.data());
       });
       // Sort client-side descending by date (safest, no composite index needed)
-      reports.sort((a, b) => b.date.localeCompare(a.date));
+      reports.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
 
       const limit = daysLimit === 'all' ? reports.length : (parseInt(daysLimit, 10) || 14);
       onUpdate(reports.slice(0, limit));
@@ -1331,51 +1548,107 @@ const FitPulseFirebase = {
     return { id: ref.id, ...payload };
   },
 
+  isVerifiedActiveCoach(record, options = {}) {
+    if (!record || typeof record !== 'object') return false;
+    const fromDirectory = Boolean(options.fromDirectory);
+    const role = String(record.role || '').trim().toLowerCase();
+    if (role === 'trainee' || role === 'manager' || role === 'admin') return false;
+    const isCoach = fromDirectory
+      ? (!role || role === 'coach' || role === 'trainer' || record.isTrainer === true)
+      : (role === 'coach' || role === 'trainer' || (!role && record.isTrainer === true));
+    if (!isCoach) return false;
+
+    const status = String(record.status || '').trim().toLowerCase();
+    const approvalStatus = String(record.approvalStatus || '').trim().toLowerCase();
+    if (['pending_approval', 'pending', 'rejected', 'suspended', 'disabled'].includes(status)) return false;
+    if (['pending', 'rejected'].includes(approvalStatus)) return false;
+    if (record.approved === false) return false;
+
+    if (!fromDirectory) {
+      const isActiveStatus = status === 'active' || status === 'approved' || (!status && approvalStatus === 'approved');
+      if (!isActiveStatus) return false;
+      if (record.isPublicVisible === false || record.isDiscoverable === false) return false;
+    } else {
+      const explicitVisible = record.isDiscoverable === true || record.isPublicVisible === true;
+      if (!explicitVisible || record.isPublicVisible === false || record.isDiscoverable === false) return false;
+    }
+    return true;
+  },
+
   async listCoaches(searchText = '') {
+    const search = String(searchText || '').trim().toLocaleLowerCase();
+    const filterAndDedupe = (list) => {
+      const rawCoaches = (list || []).filter(c => this.isVerifiedActiveCoach(c, { fromDirectory: Boolean(c._fromDirectory) }));
+      rawCoaches.sort((a, b) => {
+        if ((b.priority || 0) !== (a.priority || 0)) return (b.priority || 0) - (a.priority || 0);
+        const aAuth = a.id && a.id.length >= 20 && !a.id.startsWith('usr_');
+        const bAuth = b.id && b.id.length >= 20 && !b.id.startsWith('usr_');
+        if (bAuth !== aAuth) return bAuth ? 1 : -1;
+        if (Boolean(b.email) !== Boolean(a.email)) return b.email ? 1 : -1;
+        return 0;
+      });
+      const uniqueCoaches = new Map();
+      const seenUids = new Set();
+      const seenEmails = new Set();
+      const seenNames = new Set();
+      for (const coach of rawCoaches) {
+        const cid = coach.id;
+        const normEmail = String(coach.email || '').trim().toLowerCase();
+        const normName = String(coach.name || '').trim().toLowerCase().replace(/\s+/g, ' ');
+        if (!cid || seenUids.has(cid)) continue;
+        if (normEmail && seenEmails.has(normEmail)) continue;
+        if (normName && seenNames.has(normName)) continue;
+        seenUids.add(cid);
+        if (normEmail) seenEmails.add(normEmail);
+        if (normName) seenNames.add(normName);
+        uniqueCoaches.set(cid, coach);
+      }
+      return [...uniqueCoaches.values()].filter(coach => {
+        if (!search) return true;
+        const haystack = `${coach.name} ${coach.displayName} ${coach.specialty || ''} ${coach.email || ''}`.toLowerCase();
+        return haystack.includes(search);
+      });
+    };
+
     if (!this.isConfigured || !this.db || !this.currentUid()) {
-      // Fallback for local or unconfigured mode: fetch from local server
       try {
         const token = await this.getIdToken().catch(() => null);
         const headers = token ? { 'Authorization': `Bearer ${token}` } : {};
-        const res = await fetch(`/api/coaches?query=${encodeURIComponent(searchText || '')}`, { headers }).catch(() => null);
+        const res = await fetch(this.apiUrl(`/api/coaches?query=${encodeURIComponent(searchText || '')}`), { headers }).catch(() => null);
         if (res && res.ok) {
           const data = await res.json();
-          if (data && data.success && Array.isArray(data.coaches)) return data.coaches;
+          if (data && data.success && Array.isArray(data.coaches)) {
+            return filterAndDedupe(data.coaches);
+          }
         }
       } catch (e) {}
       throw new Error('יש להתחבר כדי לטעון את מדריך המאמנים.');
     }
-    const search = String(searchText || '').trim().toLocaleLowerCase();
-    const rawCoaches = [];
 
-    // 1. Query users collection for active coaches (where role == 'coach' OR isTrainer == true)
+    const rawCoaches = [];
+    const disqualifiedUserIds = new Set();
+
+    // 1. Query users collection strictly for active coaches (role == 'coach' AND status == 'active')
     try {
-      const [byRole, byTrainer] = await Promise.all([
-        this.db.collection('users')
-          .where('role', '==', 'coach')
-          .limit(100)
-          .get()
-          .catch(e => {
-            console.warn("[FitPulse Firebase] users role coach query notice:", e.message);
-            return { docs: [] };
-          }),
-        this.db.collection('users')
-          .where('isTrainer', '==', true)
-          .limit(100)
-          .get()
-          .catch(e => {
-            console.warn("[FitPulse Firebase] users isTrainer query notice:", e.message);
-            return { docs: [] };
-          })
-      ]);
+      const activeCoachSnap = await this.db.collection('users')
+        .where('role', '==', 'coach')
+        .where('status', '==', 'active')
+        .limit(100)
+        .get()
+        .catch(e => {
+          console.warn("[FitPulse Firebase] users active coach query notice:", e.message);
+          return { docs: [] };
+        });
 
       const seenUserDocs = new Set();
-      [...byRole.docs, ...byTrainer.docs].forEach(doc => {
+      activeCoachSnap.docs.forEach(doc => {
         if (seenUserDocs.has(doc.id)) return;
         seenUserDocs.add(doc.id);
         const data = doc.data() || {};
-        if (data.status === 'rejected' || data.approvalStatus === 'rejected' || data.status === 'suspended') return;
-        if (data.isPublicVisible === false || data.isDiscoverable === false) return;
+        if (!this.isVerifiedActiveCoach(data)) {
+          disqualifiedUserIds.add(doc.id);
+          return;
+        }
         const name = String(data.fullName || data.name || data.displayName || 'מאמן').trim();
         rawCoaches.push({
           id: doc.id,
@@ -1385,8 +1658,13 @@ const FitPulseFirebase = {
           displayName: name,
           email: String(data.email || '').trim().toLowerCase(),
           specialty: data.specialty || 'אימון כושר ותזונת ספורט',
+          role: 'coach',
+          status: data.status || 'active',
+          approvalStatus: data.approvalStatus || 'approved',
+          approved: data.approved !== false,
           isTrainer: true,
           isPublicVisible: true,
+          isDiscoverable: true,
           priority: 3
         });
       });
@@ -1394,7 +1672,7 @@ const FitPulseFirebase = {
       console.warn("[FitPulse Firebase] Error querying users for coaches:", err.message);
     }
 
-    // 2. Also check coachDirectory for discoverable listings
+    // 2. Also check coachDirectory for explicit opt-in discoverable listings
     try {
       const directory = this.db.collection('coachDirectory');
       const [discoverable, legacyVisible] = await Promise.all([
@@ -1406,8 +1684,9 @@ const FitPulseFirebase = {
         if (seenDirDocs.has(doc.id)) return;
         seenDirDocs.add(doc.id);
         const data = doc.data() || {};
-        if (data.isDiscoverable === false || data.isPublicVisible === false) return;
         const coachUid = data.coachId || data.userId || doc.id;
+        if (disqualifiedUserIds.has(coachUid)) return;
+        if (!this.isVerifiedActiveCoach(data, { fromDirectory: true })) return;
         const name = String(data.displayName || data.fullName || data.name || 'מאמן').trim();
         rawCoaches.push({
           id: coachUid,
@@ -1417,24 +1696,31 @@ const FitPulseFirebase = {
           displayName: name,
           email: String(data.email || '').trim().toLowerCase(),
           specialty: data.specialty || 'אימון כושר ותזונת ספורט',
+          role: data.role || 'coach',
+          status: data.status || 'active',
+          approvalStatus: data.approvalStatus || 'approved',
+          approved: data.approved !== false,
           isTrainer: true,
           isPublicVisible: true,
+          isDiscoverable: true,
+          _fromDirectory: true,
           priority: 2
         });
       });
     } catch (e) {}
 
-    // 3. Fallback/merge with local server /api/coaches
+    // 3. Fallback/merge with local server /api/coaches (strictly filtered by database.js)
     try {
       const token = await this.getIdToken().catch(() => null);
       const headers = token ? { 'Authorization': `Bearer ${token}` } : {};
-      const res = await fetch(`/api/coaches?query=${encodeURIComponent(searchText || '')}`, { headers }).catch(() => null);
+      const res = await fetch(this.apiUrl(`/api/coaches?query=${encodeURIComponent(searchText || '')}`), { headers }).catch(() => null);
       if (res && res.ok) {
         const data = await res.json();
         if (data && data.success && Array.isArray(data.coaches)) {
           data.coaches.forEach(c => {
             const cid = c.id || c.userId;
-            if (!cid) return;
+            if (!cid || disqualifiedUserIds.has(cid)) return;
+            if (!this.isVerifiedActiveCoach(c)) return;
             const name = String(c.name || c.displayName || 'מאמן').trim();
             rawCoaches.push({
               id: cid,
@@ -1444,8 +1730,13 @@ const FitPulseFirebase = {
               displayName: name,
               email: String(c.email || '').trim().toLowerCase(),
               specialty: c.specialty || 'אימון כושר ותזונת ספורט',
+              role: 'coach',
+              status: c.status || 'active',
+              approvalStatus: c.approvalStatus || 'approved',
+              approved: c.approved !== false,
               isTrainer: true,
               isPublicVisible: true,
+              isDiscoverable: true,
               priority: 1
             });
           });
@@ -1453,43 +1744,7 @@ const FitPulseFirebase = {
       }
     } catch (apiErr) {}
 
-    // Sort to prioritize real Firebase Auth UIDs (length >= 20) with valid emails from users collection
-    rawCoaches.sort((a, b) => {
-      if (b.priority !== a.priority) return b.priority - a.priority;
-      const aAuth = a.id && a.id.length >= 20 && !a.id.startsWith('usr_');
-      const bAuth = b.id && b.id.length >= 20 && !b.id.startsWith('usr_');
-      if (bAuth !== aAuth) return bAuth ? 1 : -1;
-      if (Boolean(b.email) !== Boolean(a.email)) return b.email ? 1 : -1;
-      return 0;
-    });
-
-    const uniqueCoaches = new Map();
-    const seenUids = new Set();
-    const seenEmails = new Set();
-    const seenNames = new Set();
-
-    for (const coach of rawCoaches) {
-      const cid = coach.id;
-      const normEmail = coach.email;
-      const normName = coach.name.toLowerCase().replace(/\s+/g, ' ');
-
-      if (seenUids.has(cid)) continue;
-      if (normEmail && seenEmails.has(normEmail)) continue;
-      if (normName && seenNames.has(normName)) continue;
-
-      seenUids.add(cid);
-      if (normEmail) seenEmails.add(normEmail);
-      if (normName) seenNames.add(normName);
-
-      uniqueCoaches.set(cid, coach);
-    }
-
-    return [...uniqueCoaches.values()]
-      .filter(coach => {
-        if (!search) return true;
-        const haystack = `${coach.name} ${coach.displayName} ${coach.specialty || ''} ${coach.email || ''}`.toLowerCase();
-        return haystack.includes(search);
-      });
+    return filterAndDedupe(rawCoaches);
   },
 
   async setCoachDirectoryListing(isDiscoverable, displayName) {
@@ -3268,7 +3523,7 @@ const FitPulseFirebase = {
       ? traineeId
       : [traineeId];
 
-    // 1. Try Firestore for permissionScopes or active trainership
+    // 1. Try Firestore for explicit permissionScopes (never auto-grant without trainee consent)
     if (this.isConfigured && this.db) {
       for (const tId of candidateTraineeIds) {
         try {
@@ -3280,26 +3535,6 @@ const FitPulseFirebase = {
             }
           }
         } catch (err) {}
-
-        // Check if there is an active trainership relationship
-        try {
-          const trainershipSnap = await this.db.collection('trainerships').doc(`${coachId}_${tId}`).get();
-          if (trainershipSnap.exists && trainershipSnap.data()?.status === 'active') {
-            return {
-              id: `${coachId}_${tId}`,
-              coachId,
-              traineeId: tId,
-              status: 'active',
-              categories: {
-                nutrition_logs: true,
-                workout_history: true,
-                body_metrics: true,
-                sleep_logs: true,
-                daily_reports: true
-              }
-            };
-          }
-        } catch (tErr) {}
       }
     }
 
@@ -3403,7 +3638,10 @@ const FitPulseFirebase = {
             .onSnapshot(requestSnapshot => {
               permissionRequest = requestSnapshot.exists ? requestSnapshot.data() : null;
               publish();
-            }, onError);
+            }, reqErr => {
+              console.warn('[FitPulse Firebase] permissionRequest listener notice:', reqErr?.message || reqErr);
+              publish();
+            });
         } else {
           publish();
         }
@@ -3480,6 +3718,125 @@ const FitPulseFirebase = {
     }
     return null;
   },
+
+  async getPersonalFoodLogs(limitCount = 250) {
+    const uid = this.currentUid();
+    if (!this.isConfigured || !this.db || !uid) return [];
+    try {
+      const snap = await this.db.collection('users').doc(uid).collection('foodLogs').limit(limitCount).get();
+      return snap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+    } catch (err) {
+      console.warn('[FitPulse Firebase] getPersonalFoodLogs notice:', err.message);
+      return [];
+    }
+  },
+
+  async addWorkoutLog(workout) {
+    const uid = this.currentUid();
+    if (!this.isConfigured || !this.db || !uid || !workout) return null;
+    try {
+      const ref = this.db.collection('workoutLogs').doc();
+      const summaryPayload = {
+        id: workout.id || ref.id,
+        routineId: workout.routineId || null,
+        name: String(workout.name || 'אימון').slice(0, 100),
+        date: workout.date || null,
+        time: workout.time || null,
+        durationMinutes: Number(workout.durationMinutes) || 1,
+        completedSets: Number(workout.completedSets) || 0,
+        totalSets: Number(workout.totalSets) || 0,
+        totalVolume: Number(workout.totalVolume) || 0,
+        primaryMuscleSetCounts: workout.primaryMuscleSetCounts || {}
+      };
+      const payload = {
+        workoutLogId: ref.id,
+        userId: uid,
+        templateId: String(workout.routineId || workout.templateId || 'custom').slice(0, 100),
+        completedAt: firebase.firestore.Timestamp.now(),
+        healthFeelingScore: Math.min(10, Math.max(1, Number(workout.healthFeelingScore) || 8)),
+        perceivedExertionRpe: Math.min(10, Math.max(1, Number(workout.perceivedExertionRpe) || 7)),
+        completionNotes: JSON.stringify(summaryPayload).slice(0, 2000)
+      };
+      await ref.set(payload);
+      return { id: ref.id, ...payload };
+    } catch (err) {
+      console.warn('[FitPulse Firebase] addWorkoutLog notice:', err.message);
+      return null;
+    }
+  },
+
+  async getMyWorkoutLogs(limitCount = 100) {
+    const uid = this.currentUid();
+    if (!this.isConfigured || !this.db || !uid) return [];
+    try {
+      const snap = await this.db.collection('workoutLogs').where('userId', '==', uid).limit(limitCount).get();
+      return snap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+    } catch (err) {
+      console.warn('[FitPulse Firebase] getMyWorkoutLogs notice:', err.message);
+      return [];
+    }
+  },
+
+  async getMyDailyReports(limitCount = 30) {
+    const uid = this.currentUid();
+    if (!this.isConfigured || !this.db || !uid) return [];
+    try {
+      const snap = await this.db.collection('dailyReports').where('traineeId', '==', uid).limit(limitCount).get();
+      return snap.docs.map(doc => ({ id: doc.id, ...doc.data() }))
+        .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+    } catch (err) {
+      console.warn('[FitPulse Firebase] getMyDailyReports notice:', err.message);
+      return [];
+    }
+  },
+
+  async addBodyMetricWeight(weightKg) {
+    const uid = this.currentUid();
+    const w = Number(weightKg);
+    if (!this.isConfigured || !this.db || !uid || !Number.isFinite(w) || w < 20 || w > 500) return null;
+    try {
+      const ref = this.db.collection('users').doc(uid).collection('bodyMetrics').doc();
+      const payload = {
+        userId: uid,
+        measuredAt: firebase.firestore.Timestamp.now(),
+        weightKg: w
+      };
+      await ref.set(payload);
+      return { id: ref.id, ...payload };
+    } catch (err) {
+      console.warn('[FitPulse Firebase] addBodyMetricWeight notice:', err.message);
+      return null;
+    }
+  },
+
+  async getMyBodyMetrics(limitCount = 60) {
+    const uid = this.currentUid();
+    if (!this.isConfigured || !this.db || !uid) return [];
+    try {
+      const snap = await this.db.collection('users').doc(uid).collection('bodyMetrics').limit(limitCount).get();
+      return snap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+    } catch (err) {
+      console.warn('[FitPulse Firebase] getMyBodyMetrics notice:', err.message);
+      return [];
+    }
+  },
+
+  async getMyActiveNutritionGoal() {
+    const uid = this.currentUid();
+    if (!this.isConfigured || !this.db || !uid) return null;
+    try {
+      const snap = await this.db.collection('nutritionGoals')
+        .where('traineeId', '==', uid)
+        .where('isActive', '==', true)
+        .limit(5)
+        .get();
+      if (!snap.empty) return snap.docs[0].data();
+      return null;
+    } catch (err) {
+      console.warn('[FitPulse Firebase] getMyActiveNutritionGoal notice:', err.message);
+      return null;
+    }
+  }
 
 };
 

@@ -24251,6 +24251,335 @@
       "coachFeedback": null,
       "autoClosedNote": "הדוח נסגר אוטומטית בחצות בסוף היום ונשמר במסד הנתונים."
     },
+    "FtYgn9r2PVWtouP1r16bJYS5Ats2_2026-11-21": {
+      "id": "FtYgn9r2PVWtouP1r16bJYS5Ats2_2026-11-21",
+      "traineeId": "FtYgn9r2PVWtouP1r16bJYS5Ats2",
+      "date": "2026-11-21",
+      "status": "finalized",
+      "createdAt": "2026-11-21T15:54:37.369Z",
+      "updatedAt": "2026-11-21T15:57:58.328Z",
+      "finalizedAt": "2026-11-21T15:57:58.328Z",
+      "metrics": {
+        "morningWeightKg": 70,
+        "sleepHours": 7.5,
+        "sleepQuality": 8,
+        "waterMl": 2500,
+        "steps": 9000,
+        "energyLevel": 4,
+        "hungerLevel": 2,
+        "stressLevel": 2,
+        "digestion": "good",
+        "traineeNotes": "עייפה"
+      },
+      "nutrition": {
+        "totalCalories": 0,
+        "totalProtein": 0,
+        "totalCarbs": 0,
+        "totalFat": 0,
+        "totalFiber": 30,
+        "totalSodium": 2100,
+        "targetCalories": 2200,
+        "targetProtein": 160,
+        "meals": []
+      },
+      "workouts": [
+        {
+          "id": "workout-1795276629326",
+          "routineId": "session_push",
+          "name": "Push Session",
+          "startedAt": "2026-11-21T15:56:57.398Z",
+          "completedAt": "2026-11-21T15:57:09.326Z",
+          "time": "17:57",
+          "durationMinutes": 1,
+          "completedSets": 0,
+          "totalSets": 26,
+          "totalVolume": 0,
+          "difficulty": 8,
+          "notes": "",
+          "exercises": [
+            {
+              "name": "Barbell Bench Press",
+              "exerciseId": "ex_bench_press",
+              "sets": [
+                {
+                  "setNumber": 1,
+                  "weight": 70,
+                  "reps": 8,
+                  "completed": false,
+                  "time": "17:57"
+                },
+                {
+                  "setNumber": 2,
+                  "weight": 70,
+                  "reps": 8,
+                  "completed": false,
+                  "time": "17:57"
+                },
+                {
+                  "setNumber": 3,
+                  "weight": 70,
+                  "reps": 8,
+                  "completed": false,
+                  "time": "17:57"
+                },
+                {
+                  "setNumber": 4,
+                  "weight": 70,
+                  "reps": 8,
+                  "completed": false,
+                  "time": "17:57"
+                }
+              ]
+            },
+            {
+              "name": "Incline Dumbbell Press",
+              "exerciseId": "ex_incline_db_press",
+              "sets": [
+                {
+                  "setNumber": 1,
+                  "weight": 24,
+                  "reps": 10,
+                  "completed": false,
+                  "time": "17:57"
+                },
+                {
+                  "setNumber": 2,
+                  "weight": 24,
+                  "reps": 10,
+                  "completed": false,
+                  "time": "17:57"
+                },
+                {
+                  "setNumber": 3,
+                  "weight": 24,
+                  "reps": 10,
+                  "completed": false,
+                  "time": "17:57"
+                }
+              ]
+            },
+            {
+              "name": "Machine Chest Press",
+              "exerciseId": "ex_machine_chest_press",
+              "sets": [
+                {
+                  "setNumber": 1,
+                  "weight": 55,
+                  "reps": 10,
+                  "completed": false,
+                  "time": "17:57"
+                },
+                {
+                  "setNumber": 2,
+                  "weight": 55,
+                  "reps": 10,
+                  "completed": false,
+                  "time": "17:57"
+                },
+                {
+                  "setNumber": 3,
+                  "weight": 55,
+                  "reps": 10,
+                  "completed": false,
+                  "time": "17:57"
+                }
+              ]
+            },
+            {
+              "name": "Pec Deck Fly",
+              "exerciseId": "ex_pec_deck",
+              "sets": [
+                {
+                  "setNumber": 1,
+                  "weight": 45,
+                  "reps": 12,
+                  "completed": false,
+                  "time": "17:57"
+                },
+                {
+                  "setNumber": 2,
+                  "weight": 45,
+                  "reps": 12,
+                  "completed": false,
+                  "time": "17:57"
+                },
+                {
+                  "setNumber": 3,
+                  "weight": 45,
+                  "reps": 12,
+                  "completed": false,
+                  "time": "17:57"
+                }
+              ]
+            },
+            {
+              "name": "Overhead Barbell Press (OHP)",
+              "exerciseId": "ex_ohp",
+              "sets": [
+                {
+                  "setNumber": 1,
+                  "weight": 45,
+                  "reps": 8,
+                  "completed": false,
+                  "time": "17:57"
+                },
+                {
+                  "setNumber": 2,
+                  "weight": 45,
+                  "reps": 8,
+                  "completed": false,
+                  "time": "17:57"
+                },
+                {
+                  "setNumber": 3,
+                  "weight": 45,
+                  "reps": 8,
+                  "completed": false,
+                  "time": "17:57"
+                }
+              ]
+            },
+            {
+              "name": "Cable Lateral Raise",
+              "exerciseId": "ex_cable_lateral_raise",
+              "sets": [
+                {
+                  "setNumber": 1,
+                  "weight": 7.5,
+                  "reps": 12,
+                  "completed": false,
+                  "time": "17:57"
+                },
+                {
+                  "setNumber": 2,
+                  "weight": 7.5,
+                  "reps": 12,
+                  "completed": false,
+                  "time": "17:57"
+                },
+                {
+                  "setNumber": 3,
+                  "weight": 7.5,
+                  "reps": 12,
+                  "completed": false,
+                  "time": "17:57"
+                },
+                {
+                  "setNumber": 4,
+                  "weight": 7.5,
+                  "reps": 12,
+                  "completed": false,
+                  "time": "17:57"
+                }
+              ]
+            },
+            {
+              "name": "Cable Rope Tricep Pushdown",
+              "exerciseId": "ex_tricep_pushdown",
+              "sets": [
+                {
+                  "setNumber": 1,
+                  "weight": 25,
+                  "reps": 12,
+                  "completed": false,
+                  "time": "17:57"
+                },
+                {
+                  "setNumber": 2,
+                  "weight": 25,
+                  "reps": 12,
+                  "completed": false,
+                  "time": "17:57"
+                },
+                {
+                  "setNumber": 3,
+                  "weight": 25,
+                  "reps": 12,
+                  "completed": false,
+                  "time": "17:57"
+                }
+              ]
+            },
+            {
+              "name": "Cable Overhead Triceps Extension",
+              "exerciseId": "ex_overhead_cable_triceps",
+              "sets": [
+                {
+                  "setNumber": 1,
+                  "weight": 20,
+                  "reps": 12,
+                  "completed": false,
+                  "time": "17:57"
+                },
+                {
+                  "setNumber": 2,
+                  "weight": 20,
+                  "reps": 12,
+                  "completed": false,
+                  "time": "17:57"
+                },
+                {
+                  "setNumber": 3,
+                  "weight": 20,
+                  "reps": 12,
+                  "completed": false,
+                  "time": "17:57"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "coachFeedback": null
+    },
+    "FtYgn9r2PVWtouP1r16bJYS5Ats2_2026-11-22": {
+      "id": "FtYgn9r2PVWtouP1r16bJYS5Ats2_2026-11-22",
+      "traineeId": "FtYgn9r2PVWtouP1r16bJYS5Ats2",
+      "userId": "FtYgn9r2PVWtouP1r16bJYS5Ats2",
+      "coachId": null,
+      "date": "2026-11-22",
+      "status": "finalized",
+      "createdAt": "2026-11-22T12:15:43.787Z",
+      "updatedAt": "2026-11-22T12:16:01.729Z",
+      "finalizedAt": "2026-11-22T12:16:01.729Z",
+      "checkIn": {
+        "morningWeight": null,
+        "waterLiters": 2.5,
+        "sleepHours": 7.5,
+        "sleepQuality": 8,
+        "steps": 9000,
+        "digestion": "good",
+        "energyLevel": 5,
+        "hungerLevel": 2,
+        "stressLevel": 1,
+        "notes": "מתקדמת בקצב מטורףף"
+      },
+      "metrics": {
+        "morningWeightKg": null,
+        "sleepHours": 7.5,
+        "sleepQuality": 8,
+        "waterMl": 2500,
+        "steps": 9000,
+        "energyLevel": 5,
+        "hungerLevel": 2,
+        "stressLevel": 1,
+        "digestion": "good",
+        "traineeNotes": "מתקדמת בקצב מטורףף"
+      },
+      "nutrition": {
+        "totalCalories": 0,
+        "totalProtein": 0,
+        "totalCarbs": 0,
+        "totalFat": 0,
+        "totalFiber": 30,
+        "totalSodium": 2100,
+        "targetCalories": 2200,
+        "targetProtein": 160,
+        "meals": []
+      },
+      "workouts": [],
+      "coachFeedback": null
+    },
     "JWhQFuuEWDbD5w5rwPwnQ8vuiKA2_2026-10-19": {
       "id": "JWhQFuuEWDbD5w5rwPwnQ8vuiKA2_2026-10-19",
       "traineeId": "JWhQFuuEWDbD5w5rwPwnQ8vuiKA2",
@@ -26576,67 +26905,11 @@
       "isDiscoverable": true
     },
     {
-      "id": "test_coach_approval_live_1",
-      "name": "מאמן בדיקה",
-      "email": "coach_live@fitpulse.com",
-      "role": "coach",
-      "isTrainer": true,
-      "status": "active"
-    },
-    {
-      "id": "test_trainee_approval_live_1",
-      "name": "מתאמן בדיקה",
-      "email": "trainee_live@fitpulse.com",
-      "role": "trainee",
-      "status": "active"
-    },
-    {
-      "id": "test_promoted_user_1795273694639",
-      "name": "מתאמן משודרג",
-      "email": "upgraded_1795273694639@fitpulse.com",
-      "role": "coach",
-      "status": "active",
-      "isTrainer": true,
-      "approvalStatus": "approved",
-      "approved": true,
-      "isPublicVisible": true,
-      "isDiscoverable": true,
-      "specialty": "אימון כושר ותזונת ספורט"
-    },
-    {
-      "id": "test_coach_approval_live_1",
-      "name": "מאמן בדיקה",
-      "email": "coach_live@fitpulse.com",
-      "role": "coach",
-      "isTrainer": true,
-      "status": "active"
-    },
-    {
-      "id": "test_trainee_approval_live_1",
-      "name": "מתאמן בדיקה",
-      "email": "trainee_live@fitpulse.com",
-      "role": "trainee",
-      "status": "active"
-    },
-    {
-      "id": "test_promoted_user_1795275266156",
-      "name": "מתאמן משודרג",
-      "email": "upgraded_1795275266156@fitpulse.com",
-      "role": "coach",
-      "status": "active",
-      "isTrainer": true,
-      "approvalStatus": "approved",
-      "approved": true,
-      "isPublicVisible": true,
-      "isDiscoverable": true,
-      "specialty": "אימון כושר ותזונת ספורט"
-    },
-    {
-      "id": "promoted_coach_1795275309995",
-      "userId": "promoted_coach_1795275309995",
+      "id": "promoted_coach_1795350298735",
+      "userId": "promoted_coach_1795350298735",
       "name": "יוסי מתאמן לשעבר",
       "fullName": "יוסי מתאמן לשעבר",
-      "email": "yossi_1795275309995@example.com",
+      "email": "yossi_1795350298735@example.com",
       "isTrainer": true,
       "role": "coach",
       "status": "active",
@@ -26648,29 +26921,7 @@
       "targetCalories": 2200,
       "targetProtein": 160,
       "targetWater": 3000,
-      "createdAt": "2026-11-21T15:35:09.996Z",
-      "approved": true,
-      "isPublicVisible": true,
-      "isDiscoverable": true
-    },
-    {
-      "id": "promoted_coach_1795275388423",
-      "userId": "promoted_coach_1795275388423",
-      "name": "יוסי מתאמן לשעבר",
-      "fullName": "יוסי מתאמן לשעבר",
-      "email": "yossi_1795275388423@example.com",
-      "isTrainer": true,
-      "role": "coach",
-      "status": "active",
-      "approvalStatus": "approved",
-      "avatar": "יו",
-      "profileImageUrl": null,
-      "specialty": "אימון כושר ותזונת ספורט",
-      "selfTraining": true,
-      "targetCalories": 2200,
-      "targetProtein": 160,
-      "targetWater": 3000,
-      "createdAt": "2026-11-21T15:36:28.423Z",
+      "createdAt": "2026-11-22T12:24:58.736Z",
       "approved": true,
       "isPublicVisible": true,
       "isDiscoverable": true
@@ -26691,9 +26942,9 @@
       "status": "active"
     },
     {
-      "id": "test_promoted_user_1795275389531",
+      "id": "test_promoted_user_1795350299909",
       "name": "מתאמן משודרג",
-      "email": "upgraded_1795275389531@fitpulse.com",
+      "email": "upgraded_1795350299909@fitpulse.com",
       "role": "coach",
       "status": "active",
       "isTrainer": true,
@@ -26704,11 +26955,11 @@
       "specialty": "אימון כושר ותזונת ספורט"
     },
     {
-      "id": "promoted_coach_1795276113836",
-      "userId": "promoted_coach_1795276113836",
+      "id": "promoted_coach_1796185268062",
+      "userId": "promoted_coach_1796185268062",
       "name": "יוסי מתאמן לשעבר",
       "fullName": "יוסי מתאמן לשעבר",
-      "email": "yossi_1795276113836@example.com",
+      "email": "yossi_1796185268062@example.com",
       "isTrainer": true,
       "role": "coach",
       "status": "active",
@@ -26720,7 +26971,7 @@
       "targetCalories": 2200,
       "targetProtein": 160,
       "targetWater": 3000,
-      "createdAt": "2026-11-21T15:48:33.837Z",
+      "createdAt": "2026-12-02T04:21:08.062Z",
       "approved": true,
       "isPublicVisible": true,
       "isDiscoverable": true
@@ -26741,9 +26992,103 @@
       "status": "active"
     },
     {
-      "id": "test_promoted_user_1795276114878",
+      "id": "test_promoted_user_1796185268988",
       "name": "מתאמן משודרג",
-      "email": "upgraded_1795276114878@fitpulse.com",
+      "email": "upgraded_1796185268988@fitpulse.com",
+      "role": "coach",
+      "status": "active",
+      "isTrainer": true,
+      "approvalStatus": "approved",
+      "approved": true,
+      "isPublicVisible": true,
+      "isDiscoverable": true,
+      "specialty": "אימון כושר ותזונת ספורט"
+    },
+    {
+      "id": "promoted_coach_1796186950817",
+      "userId": "promoted_coach_1796186950817",
+      "name": "יוסי מתאמן לשעבר",
+      "fullName": "יוסי מתאמן לשעבר",
+      "email": "yossi_1796186950817@example.com",
+      "isTrainer": true,
+      "role": "coach",
+      "status": "active",
+      "approvalStatus": "approved",
+      "avatar": "יו",
+      "profileImageUrl": null,
+      "specialty": "אימון כושר ותזונת ספורט",
+      "selfTraining": true,
+      "targetCalories": 2200,
+      "targetProtein": 160,
+      "targetWater": 3000,
+      "createdAt": "2026-12-02T04:49:10.818Z",
+      "approved": true,
+      "isPublicVisible": true,
+      "isDiscoverable": true
+    },
+    {
+      "id": "promoted_coach_1796186997198",
+      "userId": "promoted_coach_1796186997198",
+      "name": "יוסי מתאמן לשעבר",
+      "fullName": "יוסי מתאמן לשעבר",
+      "email": "yossi_1796186997198@example.com",
+      "isTrainer": true,
+      "role": "coach",
+      "status": "active",
+      "approvalStatus": "approved",
+      "avatar": "יו",
+      "profileImageUrl": null,
+      "specialty": "אימון כושר ותזונת ספורט",
+      "selfTraining": true,
+      "targetCalories": 2200,
+      "targetProtein": 160,
+      "targetWater": 3000,
+      "createdAt": "2026-12-02T04:49:57.198Z",
+      "approved": true,
+      "isPublicVisible": true,
+      "isDiscoverable": true
+    },
+    {
+      "id": "promoted_coach_1796187069411",
+      "userId": "promoted_coach_1796187069411",
+      "name": "יוסי מתאמן לשעבר",
+      "fullName": "יוסי מתאמן לשעבר",
+      "email": "yossi_1796187069411@example.com",
+      "isTrainer": true,
+      "role": "coach",
+      "status": "active",
+      "approvalStatus": "approved",
+      "avatar": "יו",
+      "profileImageUrl": null,
+      "specialty": "אימון כושר ותזונת ספורט",
+      "selfTraining": true,
+      "targetCalories": 2200,
+      "targetProtein": 160,
+      "targetWater": 3000,
+      "createdAt": "2026-12-02T04:51:09.411Z",
+      "approved": true,
+      "isPublicVisible": true,
+      "isDiscoverable": true
+    },
+    {
+      "id": "test_coach_approval_live_1",
+      "name": "מאמן בדיקה",
+      "email": "coach_live@fitpulse.com",
+      "role": "coach",
+      "isTrainer": true,
+      "status": "active"
+    },
+    {
+      "id": "test_trainee_approval_live_1",
+      "name": "מתאמן בדיקה",
+      "email": "trainee_live@fitpulse.com",
+      "role": "trainee",
+      "status": "active"
+    },
+    {
+      "id": "test_promoted_user_1796187070852",
+      "name": "מתאמן משודרג",
+      "email": "upgraded_1796187070852@fitpulse.com",
       "role": "coach",
       "status": "active",
       "isTrainer": true,
@@ -26756,27 +27101,27 @@
   ],
   "auditLogs": [
     {
-      "id": "log_1795276114892_3to3h",
+      "id": "log_1796187070868_xspzl",
       "type": "USER_ROLE_CHANGED",
-      "description": "שונה תפקיד משתמש test_promoted_user_1795276114878 ל-coach",
+      "description": "שונה תפקיד משתמש test_promoted_user_1796187070852 ל-coach",
       "meta": {
-        "userId": "test_promoted_user_1795276114878",
+        "userId": "test_promoted_user_1796187070852",
         "role": "coach"
       },
-      "timestamp": "2026-11-21T15:48:34.892Z"
+      "timestamp": "2026-12-02T04:51:10.868Z"
     },
     {
-      "id": "log_1795276114868_z7p7u",
+      "id": "log_1796187070842_bzmjx",
       "type": "COACH_CONNECTION_RESPONDED",
       "description": "בקשת חיבור עודכנה ל-accepted: מאמן test_coach_approval_live_1, מתאמן test_trainee_approval_live_1",
       "meta": {
         "requestId": "test_trainee_approval_live_1_test_coach_approval_live_1",
         "accept": true
       },
-      "timestamp": "2026-11-21T15:48:34.868Z"
+      "timestamp": "2026-12-02T04:51:10.842Z"
     },
     {
-      "id": "log_1795276114312_bi9aa",
+      "id": "log_1796187070141_9e42t",
       "type": "COACH_PERMISSION_RESPONDED",
       "description": "המתאמן השיב לבקשת הרשאות: מאמן test_coach_uid_101, מתאמן test_trainee_uid_202",
       "meta": {
@@ -26790,10 +27135,10 @@
           "daily_reports": true
         }
       },
-      "timestamp": "2026-11-21T15:48:34.312Z"
+      "timestamp": "2026-12-02T04:51:10.141Z"
     },
     {
-      "id": "log_1795276114296_eaay3",
+      "id": "log_1796187070126_6wz84",
       "type": "COACH_PERMISSION_RESPONDED",
       "description": "המתאמן השיב לבקשת הרשאות: מאמן test_coach_uid_101, מתאמן test_trainee_uid_202",
       "meta": {
@@ -26807,10 +27152,10 @@
           "daily_reports": true
         }
       },
-      "timestamp": "2026-11-21T15:48:34.296Z"
+      "timestamp": "2026-12-02T04:51:10.126Z"
     },
     {
-      "id": "log_1795276114281_xou8x",
+      "id": "log_1796187070105_fz20h",
       "type": "COACH_PERMISSION_RESPONDED",
       "description": "המתאמן השיב לבקשת הרשאות: מאמן test_coach_uid_101, מתאמן test_trainee_uid_202",
       "meta": {
@@ -26824,10 +27169,10 @@
           "daily_reports": true
         }
       },
-      "timestamp": "2026-11-21T15:48:34.281Z"
+      "timestamp": "2026-12-02T04:51:10.105Z"
     },
     {
-      "id": "log_1795276114265_6m42s",
+      "id": "log_1796187070084_qjfnt",
       "type": "COACH_PERMISSION_REQUESTED",
       "description": "בקשת הרשאות חדשה ממאמן test_coach_uid_101 למתאמן test_trainee_uid_202",
       "meta": {
@@ -26841,61 +27186,41 @@
           "daily_reports"
         ]
       },
-      "timestamp": "2026-11-21T15:48:34.265Z"
+      "timestamp": "2026-12-02T04:51:10.084Z"
     },
     {
-      "id": "log_1795276113863_doke7",
+      "id": "log_1796187069444_r8sl6",
       "type": "USER_ROLE_CHANGED",
-      "description": "שונה תפקיד משתמש promoted_coach_1795276113836 ל-coach",
+      "description": "שונה תפקיד משתמש promoted_coach_1796187069411 ל-coach",
       "meta": {
-        "userId": "promoted_coach_1795276113836",
+        "userId": "promoted_coach_1796187069411",
         "role": "coach"
       },
-      "timestamp": "2026-11-21T15:48:33.863Z"
+      "timestamp": "2026-12-02T04:51:09.444Z"
     },
     {
-      "id": "log_1795276113843_flxd4",
+      "id": "log_1796187069420_ijwga",
       "type": "USER_REGISTRATION_SUBMITTED",
-      "description": "הוגשה בקשת הרשמה (מתאמן): יוסי מתאמן לשעבר (yossi_1795276113836@example.com) - ממתין לאישור מנהל",
+      "description": "הוגשה בקשת הרשמה (מתאמן): יוסי מתאמן לשעבר (yossi_1796187069411@example.com) - ממתין לאישור מנהל",
       "meta": {
-        "userId": "promoted_coach_1795276113836",
+        "userId": "promoted_coach_1796187069411",
         "role": "trainee",
-        "email": "yossi_1795276113836@example.com"
+        "email": "yossi_1796187069411@example.com"
       },
-      "timestamp": "2026-11-21T15:48:33.843Z"
+      "timestamp": "2026-12-02T04:51:09.420Z"
     },
     {
-      "id": "log_1795276113826_1o2j9",
+      "id": "log_1796187069403_u5wzh",
       "type": "COACH_CONNECTION_REQUESTED",
       "description": "בקשת חיבור חדשה: מתאמן בדיקה אל מאמן בדיקה",
       "meta": {
-        "traineeId": "trainee_test_1795276113800",
-        "coachId": "coach_test_1795276113800"
+        "traineeId": "trainee_test_1796187069394",
+        "coachId": "coach_test_1796187069394"
       },
-      "timestamp": "2026-11-21T15:48:33.826Z"
+      "timestamp": "2026-12-02T04:51:09.403Z"
     },
     {
-      "id": "log_1795275389548_1416p",
-      "type": "USER_ROLE_CHANGED",
-      "description": "שונה תפקיד משתמש test_promoted_user_1795275389531 ל-coach",
-      "meta": {
-        "userId": "test_promoted_user_1795275389531",
-        "role": "coach"
-      },
-      "timestamp": "2026-11-21T15:36:29.548Z"
-    },
-    {
-      "id": "log_1795275389519_la3t8",
-      "type": "COACH_CONNECTION_RESPONDED",
-      "description": "בקשת חיבור עודכנה ל-accepted: מאמן test_coach_approval_live_1, מתאמן test_trainee_approval_live_1",
-      "meta": {
-        "requestId": "test_trainee_approval_live_1_test_coach_approval_live_1",
-        "accept": true
-      },
-      "timestamp": "2026-11-21T15:36:29.519Z"
-    },
-    {
-      "id": "log_1795275388989_lv1id",
+      "id": "log_1796186997795_58uhe",
       "type": "COACH_PERMISSION_RESPONDED",
       "description": "המתאמן השיב לבקשת הרשאות: מאמן test_coach_uid_101, מתאמן test_trainee_uid_202",
       "meta": {
@@ -26909,10 +27234,10 @@
           "daily_reports": true
         }
       },
-      "timestamp": "2026-11-21T15:36:28.989Z"
+      "timestamp": "2026-12-02T04:49:57.795Z"
     },
     {
-      "id": "log_1795275388973_8nxmd",
+      "id": "log_1796186997779_ohqpp",
       "type": "COACH_PERMISSION_RESPONDED",
       "description": "המתאמן השיב לבקשת הרשאות: מאמן test_coach_uid_101, מתאמן test_trainee_uid_202",
       "meta": {
@@ -26926,10 +27251,10 @@
           "daily_reports": true
         }
       },
-      "timestamp": "2026-11-21T15:36:28.974Z"
+      "timestamp": "2026-12-02T04:49:57.779Z"
     },
     {
-      "id": "log_1795275388955_4c6v2",
+      "id": "log_1796186997765_7il3c",
       "type": "COACH_PERMISSION_RESPONDED",
       "description": "המתאמן השיב לבקשת הרשאות: מאמן test_coach_uid_101, מתאמן test_trainee_uid_202",
       "meta": {
@@ -26943,10 +27268,10 @@
           "daily_reports": true
         }
       },
-      "timestamp": "2026-11-21T15:36:28.955Z"
+      "timestamp": "2026-12-02T04:49:57.765Z"
     },
     {
-      "id": "log_1795275388939_5c553",
+      "id": "log_1796186997752_parvv",
       "type": "COACH_PERMISSION_REQUESTED",
       "description": "בקשת הרשאות חדשה ממאמן test_coach_uid_101 למתאמן test_trainee_uid_202",
       "meta": {
@@ -26960,160 +27285,160 @@
           "daily_reports"
         ]
       },
-      "timestamp": "2026-11-21T15:36:28.939Z"
+      "timestamp": "2026-12-02T04:49:57.752Z"
     },
     {
-      "id": "log_1795275388456_4fasv",
+      "id": "log_1796186997229_bxywc",
       "type": "USER_ROLE_CHANGED",
-      "description": "שונה תפקיד משתמש promoted_coach_1795275388423 ל-coach",
+      "description": "שונה תפקיד משתמש promoted_coach_1796186997198 ל-coach",
       "meta": {
-        "userId": "promoted_coach_1795275388423",
+        "userId": "promoted_coach_1796186997198",
         "role": "coach"
       },
-      "timestamp": "2026-11-21T15:36:28.456Z"
+      "timestamp": "2026-12-02T04:49:57.229Z"
     },
     {
-      "id": "log_1795275388434_7pzos",
+      "id": "log_1796186997206_qfwec",
       "type": "USER_REGISTRATION_SUBMITTED",
-      "description": "הוגשה בקשת הרשמה (מתאמן): יוסי מתאמן לשעבר (yossi_1795275388423@example.com) - ממתין לאישור מנהל",
+      "description": "הוגשה בקשת הרשמה (מתאמן): יוסי מתאמן לשעבר (yossi_1796186997198@example.com) - ממתין לאישור מנהל",
       "meta": {
-        "userId": "promoted_coach_1795275388423",
+        "userId": "promoted_coach_1796186997198",
         "role": "trainee",
-        "email": "yossi_1795275388423@example.com"
+        "email": "yossi_1796186997198@example.com"
       },
-      "timestamp": "2026-11-21T15:36:28.434Z"
+      "timestamp": "2026-12-02T04:49:57.206Z"
     },
     {
-      "id": "log_1795275388415_77lr0",
+      "id": "log_1796186997191_up82x",
       "type": "COACH_CONNECTION_REQUESTED",
       "description": "בקשת חיבור חדשה: מתאמן בדיקה אל מאמן בדיקה",
       "meta": {
-        "traineeId": "trainee_test_1795275388406",
-        "coachId": "coach_test_1795275388406"
+        "traineeId": "trainee_test_1796186997183",
+        "coachId": "coach_test_1796186997183"
       },
-      "timestamp": "2026-11-21T15:36:28.415Z"
+      "timestamp": "2026-12-02T04:49:57.191Z"
     },
     {
-      "id": "log_1795275310031_a4ptm",
-      "type": "USER_ROLE_CHANGED",
-      "description": "שונה תפקיד משתמש promoted_coach_1795275309995 ל-coach",
+      "id": "log_1796186951518_ljf4q",
+      "type": "COACH_PERMISSION_RESPONDED",
+      "description": "המתאמן השיב לבקשת הרשאות: מאמן test_coach_uid_101, מתאמן test_trainee_uid_202",
       "meta": {
-        "userId": "promoted_coach_1795275309995",
+        "coachId": "test_coach_uid_101",
+        "traineeId": "test_trainee_uid_202",
+        "scope": {
+          "nutrition_logs": false,
+          "workout_history": false,
+          "body_metrics": true,
+          "sleep_logs": false,
+          "daily_reports": true
+        }
+      },
+      "timestamp": "2026-12-02T04:49:11.518Z"
+    },
+    {
+      "id": "log_1796186951503_6nbkp",
+      "type": "COACH_PERMISSION_RESPONDED",
+      "description": "המתאמן השיב לבקשת הרשאות: מאמן test_coach_uid_101, מתאמן test_trainee_uid_202",
+      "meta": {
+        "coachId": "test_coach_uid_101",
+        "traineeId": "test_trainee_uid_202",
+        "scope": {
+          "nutrition_logs": false,
+          "workout_history": false,
+          "body_metrics": true,
+          "sleep_logs": false,
+          "daily_reports": true
+        }
+      },
+      "timestamp": "2026-12-02T04:49:11.503Z"
+    },
+    {
+      "id": "log_1796186951485_rjfg9",
+      "type": "COACH_PERMISSION_RESPONDED",
+      "description": "המתאמן השיב לבקשת הרשאות: מאמן test_coach_uid_101, מתאמן test_trainee_uid_202",
+      "meta": {
+        "coachId": "test_coach_uid_101",
+        "traineeId": "test_trainee_uid_202",
+        "scope": {
+          "nutrition_logs": false,
+          "workout_history": false,
+          "body_metrics": true,
+          "sleep_logs": false,
+          "daily_reports": true
+        }
+      },
+      "timestamp": "2026-12-02T04:49:11.485Z"
+    },
+    {
+      "id": "log_1796186951470_mhsvu",
+      "type": "COACH_PERMISSION_REQUESTED",
+      "description": "בקשת הרשאות חדשה ממאמן test_coach_uid_101 למתאמן test_trainee_uid_202",
+      "meta": {
+        "coachId": "test_coach_uid_101",
+        "traineeId": "test_trainee_uid_202",
+        "categories": [
+          "nutrition_logs",
+          "workout_history",
+          "body_metrics",
+          "sleep_logs",
+          "daily_reports"
+        ]
+      },
+      "timestamp": "2026-12-02T04:49:11.470Z"
+    },
+    {
+      "id": "log_1796186950846_zzdxy",
+      "type": "USER_ROLE_CHANGED",
+      "description": "שונה תפקיד משתמש promoted_coach_1796186950817 ל-coach",
+      "meta": {
+        "userId": "promoted_coach_1796186950817",
         "role": "coach"
       },
-      "timestamp": "2026-11-21T15:35:10.031Z"
+      "timestamp": "2026-12-02T04:49:10.846Z"
     },
     {
-      "id": "log_1795275310005_nn6lt",
+      "id": "log_1796186950825_24g6h",
       "type": "USER_REGISTRATION_SUBMITTED",
-      "description": "הוגשה בקשת הרשמה (מתאמן): יוסי מתאמן לשעבר (yossi_1795275309995@example.com) - ממתין לאישור מנהל",
+      "description": "הוגשה בקשת הרשמה (מתאמן): יוסי מתאמן לשעבר (yossi_1796186950817@example.com) - ממתין לאישור מנהל",
       "meta": {
-        "userId": "promoted_coach_1795275309995",
+        "userId": "promoted_coach_1796186950817",
         "role": "trainee",
-        "email": "yossi_1795275309995@example.com"
+        "email": "yossi_1796186950817@example.com"
       },
-      "timestamp": "2026-11-21T15:35:10.005Z"
+      "timestamp": "2026-12-02T04:49:10.825Z"
     },
     {
-      "id": "log_1795275309987_gpe45",
+      "id": "log_1796186950811_owili",
       "type": "COACH_CONNECTION_REQUESTED",
       "description": "בקשת חיבור חדשה: מתאמן בדיקה אל מאמן בדיקה",
       "meta": {
-        "traineeId": "trainee_test_1795275309977",
-        "coachId": "coach_test_1795275309977"
+        "traineeId": "trainee_test_1796186950804",
+        "coachId": "coach_test_1796186950804"
       },
-      "timestamp": "2026-11-21T15:35:09.987Z"
+      "timestamp": "2026-12-02T04:49:10.811Z"
     },
     {
-      "id": "log_1795275278440_n4tsr",
-      "type": "COACH_PERMISSION_RESPONDED",
-      "description": "המתאמן השיב לבקשת הרשאות: מאמן test_coach_uid_101, מתאמן test_trainee_uid_202",
-      "meta": {
-        "coachId": "test_coach_uid_101",
-        "traineeId": "test_trainee_uid_202",
-        "scope": {
-          "nutrition_logs": false,
-          "workout_history": false,
-          "body_metrics": true,
-          "sleep_logs": false,
-          "daily_reports": true
-        }
-      },
-      "timestamp": "2026-11-21T15:34:38.440Z"
-    },
-    {
-      "id": "log_1795275278422_ecir1",
-      "type": "COACH_PERMISSION_RESPONDED",
-      "description": "המתאמן השיב לבקשת הרשאות: מאמן test_coach_uid_101, מתאמן test_trainee_uid_202",
-      "meta": {
-        "coachId": "test_coach_uid_101",
-        "traineeId": "test_trainee_uid_202",
-        "scope": {
-          "nutrition_logs": false,
-          "workout_history": false,
-          "body_metrics": true,
-          "sleep_logs": false,
-          "daily_reports": true
-        }
-      },
-      "timestamp": "2026-11-21T15:34:38.422Z"
-    },
-    {
-      "id": "log_1795275278407_7btht",
-      "type": "COACH_PERMISSION_RESPONDED",
-      "description": "המתאמן השיב לבקשת הרשאות: מאמן test_coach_uid_101, מתאמן test_trainee_uid_202",
-      "meta": {
-        "coachId": "test_coach_uid_101",
-        "traineeId": "test_trainee_uid_202",
-        "scope": {
-          "nutrition_logs": false,
-          "workout_history": false,
-          "body_metrics": true,
-          "sleep_logs": false,
-          "daily_reports": true
-        }
-      },
-      "timestamp": "2026-11-21T15:34:38.407Z"
-    },
-    {
-      "id": "log_1795275278392_b08g1",
-      "type": "COACH_PERMISSION_REQUESTED",
-      "description": "בקשת הרשאות חדשה ממאמן test_coach_uid_101 למתאמן test_trainee_uid_202",
-      "meta": {
-        "coachId": "test_coach_uid_101",
-        "traineeId": "test_trainee_uid_202",
-        "categories": [
-          "nutrition_logs",
-          "workout_history",
-          "body_metrics",
-          "sleep_logs",
-          "daily_reports"
-        ]
-      },
-      "timestamp": "2026-11-21T15:34:38.392Z"
-    },
-    {
-      "id": "log_1795275266172_64fls",
+      "id": "log_1796185269001_c5pn2",
       "type": "USER_ROLE_CHANGED",
-      "description": "שונה תפקיד משתמש test_promoted_user_1795275266156 ל-coach",
+      "description": "שונה תפקיד משתמש test_promoted_user_1796185268988 ל-coach",
       "meta": {
-        "userId": "test_promoted_user_1795275266156",
+        "userId": "test_promoted_user_1796185268988",
         "role": "coach"
       },
-      "timestamp": "2026-11-21T15:34:26.172Z"
+      "timestamp": "2026-12-02T04:21:09.002Z"
     },
     {
-      "id": "log_1795275266135_dsyyu",
+      "id": "log_1796185268974_0703b",
       "type": "COACH_CONNECTION_RESPONDED",
       "description": "בקשת חיבור עודכנה ל-accepted: מאמן test_coach_approval_live_1, מתאמן test_trainee_approval_live_1",
       "meta": {
         "requestId": "test_trainee_approval_live_1_test_coach_approval_live_1",
         "accept": true
       },
-      "timestamp": "2026-11-21T15:34:26.135Z"
+      "timestamp": "2026-12-02T04:21:08.974Z"
     },
     {
-      "id": "log_1795274916055_84fm5",
+      "id": "log_1796185268595_k48g6",
       "type": "COACH_PERMISSION_RESPONDED",
       "description": "המתאמן השיב לבקשת הרשאות: מאמן test_coach_uid_101, מתאמן test_trainee_uid_202",
       "meta": {
@@ -27127,10 +27452,10 @@
           "daily_reports": true
         }
       },
-      "timestamp": "2026-11-21T15:28:36.055Z"
+      "timestamp": "2026-12-02T04:21:08.595Z"
     },
     {
-      "id": "log_1795274916042_zqyw3",
+      "id": "log_1796185268576_oi7qx",
       "type": "COACH_PERMISSION_RESPONDED",
       "description": "המתאמן השיב לבקשת הרשאות: מאמן test_coach_uid_101, מתאמן test_trainee_uid_202",
       "meta": {
@@ -27144,10 +27469,10 @@
           "daily_reports": true
         }
       },
-      "timestamp": "2026-11-21T15:28:36.042Z"
+      "timestamp": "2026-12-02T04:21:08.576Z"
     },
     {
-      "id": "log_1795274916028_pnjrr",
+      "id": "log_1796185268557_lq42d",
       "type": "COACH_PERMISSION_RESPONDED",
       "description": "המתאמן השיב לבקשת הרשאות: מאמן test_coach_uid_101, מתאמן test_trainee_uid_202",
       "meta": {
@@ -27161,10 +27486,10 @@
           "daily_reports": true
         }
       },
-      "timestamp": "2026-11-21T15:28:36.028Z"
+      "timestamp": "2026-12-02T04:21:08.557Z"
     },
     {
-      "id": "log_1795274916009_t3p66",
+      "id": "log_1796185268539_z8rge",
       "type": "COACH_PERMISSION_REQUESTED",
       "description": "בקשת הרשאות חדשה ממאמן test_coach_uid_101 למתאמן test_trainee_uid_202",
       "meta": {
@@ -27178,163 +27503,157 @@
           "daily_reports"
         ]
       },
-      "timestamp": "2026-11-21T15:28:36.009Z"
+      "timestamp": "2026-12-02T04:21:08.539Z"
     },
     {
-      "id": "log_1795274666530_284rw",
-      "type": "COACH_PERMISSION_RESPONDED",
-      "description": "המתאמן השיב לבקשת הרשאות: מאמן test_coach_uid_101, מתאמן test_trainee_uid_202",
-      "meta": {
-        "coachId": "test_coach_uid_101",
-        "traineeId": "test_trainee_uid_202",
-        "scope": {
-          "nutrition_logs": false,
-          "workout_history": false,
-          "body_metrics": true,
-          "sleep_logs": false,
-          "daily_reports": true
-        }
-      },
-      "timestamp": "2026-11-21T15:24:26.530Z"
-    },
-    {
-      "id": "log_1795274666517_6d50k",
-      "type": "COACH_PERMISSION_RESPONDED",
-      "description": "המתאמן השיב לבקשת הרשאות: מאמן test_coach_uid_101, מתאמן test_trainee_uid_202",
-      "meta": {
-        "coachId": "test_coach_uid_101",
-        "traineeId": "test_trainee_uid_202",
-        "scope": {
-          "nutrition_logs": false,
-          "workout_history": false,
-          "body_metrics": true,
-          "sleep_logs": false,
-          "daily_reports": true
-        }
-      },
-      "timestamp": "2026-11-21T15:24:26.517Z"
-    },
-    {
-      "id": "log_1795274666501_wptdg",
-      "type": "COACH_PERMISSION_RESPONDED",
-      "description": "המתאמן השיב לבקשת הרשאות: מאמן test_coach_uid_101, מתאמן test_trainee_uid_202",
-      "meta": {
-        "coachId": "test_coach_uid_101",
-        "traineeId": "test_trainee_uid_202",
-        "scope": {
-          "nutrition_logs": false,
-          "workout_history": false,
-          "body_metrics": true,
-          "sleep_logs": false,
-          "daily_reports": true
-        }
-      },
-      "timestamp": "2026-11-21T15:24:26.501Z"
-    },
-    {
-      "id": "log_1795274666487_tswtd",
-      "type": "COACH_PERMISSION_REQUESTED",
-      "description": "בקשת הרשאות חדשה ממאמן test_coach_uid_101 למתאמן test_trainee_uid_202",
-      "meta": {
-        "coachId": "test_coach_uid_101",
-        "traineeId": "test_trainee_uid_202",
-        "categories": [
-          "nutrition_logs",
-          "workout_history",
-          "body_metrics",
-          "sleep_logs",
-          "daily_reports"
-        ]
-      },
-      "timestamp": "2026-11-21T15:24:26.487Z"
-    },
-    {
-      "id": "log_1795273704015_hcikm",
-      "type": "COACH_PERMISSION_RESPONDED",
-      "description": "המתאמן השיב לבקשת הרשאות: מאמן test_coach_uid_101, מתאמן test_trainee_uid_202",
-      "meta": {
-        "coachId": "test_coach_uid_101",
-        "traineeId": "test_trainee_uid_202",
-        "scope": {
-          "nutrition_logs": false,
-          "workout_history": false,
-          "body_metrics": true,
-          "sleep_logs": false,
-          "daily_reports": true
-        }
-      },
-      "timestamp": "2026-11-21T15:08:24.015Z"
-    },
-    {
-      "id": "log_1795273704001_jrvtc",
-      "type": "COACH_PERMISSION_RESPONDED",
-      "description": "המתאמן השיב לבקשת הרשאות: מאמן test_coach_uid_101, מתאמן test_trainee_uid_202",
-      "meta": {
-        "coachId": "test_coach_uid_101",
-        "traineeId": "test_trainee_uid_202",
-        "scope": {
-          "nutrition_logs": false,
-          "workout_history": false,
-          "body_metrics": true,
-          "sleep_logs": false,
-          "daily_reports": true
-        }
-      },
-      "timestamp": "2026-11-21T15:08:24.001Z"
-    },
-    {
-      "id": "log_1795273703987_ari70",
-      "type": "COACH_PERMISSION_RESPONDED",
-      "description": "המתאמן השיב לבקשת הרשאות: מאמן test_coach_uid_101, מתאמן test_trainee_uid_202",
-      "meta": {
-        "coachId": "test_coach_uid_101",
-        "traineeId": "test_trainee_uid_202",
-        "scope": {
-          "nutrition_logs": false,
-          "workout_history": false,
-          "body_metrics": true,
-          "sleep_logs": false,
-          "daily_reports": true
-        }
-      },
-      "timestamp": "2026-11-21T15:08:23.987Z"
-    },
-    {
-      "id": "log_1795273703970_4n1fv",
-      "type": "COACH_PERMISSION_REQUESTED",
-      "description": "בקשת הרשאות חדשה ממאמן test_coach_uid_101 למתאמן test_trainee_uid_202",
-      "meta": {
-        "coachId": "test_coach_uid_101",
-        "traineeId": "test_trainee_uid_202",
-        "categories": [
-          "nutrition_logs",
-          "workout_history",
-          "body_metrics",
-          "sleep_logs",
-          "daily_reports"
-        ]
-      },
-      "timestamp": "2026-11-21T15:08:23.970Z"
-    },
-    {
-      "id": "log_1795273694655_n3l7u",
+      "id": "log_1796185268091_r7xs0",
       "type": "USER_ROLE_CHANGED",
-      "description": "שונה תפקיד משתמש test_promoted_user_1795273694639 ל-coach",
+      "description": "שונה תפקיד משתמש promoted_coach_1796185268062 ל-coach",
       "meta": {
-        "userId": "test_promoted_user_1795273694639",
+        "userId": "promoted_coach_1796185268062",
         "role": "coach"
       },
-      "timestamp": "2026-11-21T15:08:14.655Z"
+      "timestamp": "2026-12-02T04:21:08.091Z"
     },
     {
-      "id": "log_1795273694630_wmh2e",
+      "id": "log_1796185268070_mi1hn",
+      "type": "USER_REGISTRATION_SUBMITTED",
+      "description": "הוגשה בקשת הרשמה (מתאמן): יוסי מתאמן לשעבר (yossi_1796185268062@example.com) - ממתין לאישור מנהל",
+      "meta": {
+        "userId": "promoted_coach_1796185268062",
+        "role": "trainee",
+        "email": "yossi_1796185268062@example.com"
+      },
+      "timestamp": "2026-12-02T04:21:08.070Z"
+    },
+    {
+      "id": "log_1796185268055_hwh0v",
+      "type": "COACH_CONNECTION_REQUESTED",
+      "description": "בקשת חיבור חדשה: מתאמן בדיקה אל מאמן בדיקה",
+      "meta": {
+        "traineeId": "trainee_test_1796185268048",
+        "coachId": "coach_test_1796185268048"
+      },
+      "timestamp": "2026-12-02T04:21:08.055Z"
+    },
+    {
+      "id": "log_1795350299929_9yb3q",
+      "type": "USER_ROLE_CHANGED",
+      "description": "שונה תפקיד משתמש test_promoted_user_1795350299909 ל-coach",
+      "meta": {
+        "userId": "test_promoted_user_1795350299909",
+        "role": "coach"
+      },
+      "timestamp": "2026-11-22T12:24:59.929Z"
+    },
+    {
+      "id": "log_1795350299895_d19l0",
       "type": "COACH_CONNECTION_RESPONDED",
       "description": "בקשת חיבור עודכנה ל-accepted: מאמן test_coach_approval_live_1, מתאמן test_trainee_approval_live_1",
       "meta": {
         "requestId": "test_trainee_approval_live_1_test_coach_approval_live_1",
         "accept": true
       },
-      "timestamp": "2026-11-21T15:08:14.630Z"
+      "timestamp": "2026-11-22T12:24:59.895Z"
+    },
+    {
+      "id": "log_1795350299408_qpsmr",
+      "type": "COACH_PERMISSION_RESPONDED",
+      "description": "המתאמן השיב לבקשת הרשאות: מאמן test_coach_uid_101, מתאמן test_trainee_uid_202",
+      "meta": {
+        "coachId": "test_coach_uid_101",
+        "traineeId": "test_trainee_uid_202",
+        "scope": {
+          "nutrition_logs": false,
+          "workout_history": false,
+          "body_metrics": true,
+          "sleep_logs": false,
+          "daily_reports": true
+        }
+      },
+      "timestamp": "2026-11-22T12:24:59.408Z"
+    },
+    {
+      "id": "log_1795350299394_yi4pw",
+      "type": "COACH_PERMISSION_RESPONDED",
+      "description": "המתאמן השיב לבקשת הרשאות: מאמן test_coach_uid_101, מתאמן test_trainee_uid_202",
+      "meta": {
+        "coachId": "test_coach_uid_101",
+        "traineeId": "test_trainee_uid_202",
+        "scope": {
+          "nutrition_logs": false,
+          "workout_history": false,
+          "body_metrics": true,
+          "sleep_logs": false,
+          "daily_reports": true
+        }
+      },
+      "timestamp": "2026-11-22T12:24:59.394Z"
+    },
+    {
+      "id": "log_1795350299381_5101y",
+      "type": "COACH_PERMISSION_RESPONDED",
+      "description": "המתאמן השיב לבקשת הרשאות: מאמן test_coach_uid_101, מתאמן test_trainee_uid_202",
+      "meta": {
+        "coachId": "test_coach_uid_101",
+        "traineeId": "test_trainee_uid_202",
+        "scope": {
+          "nutrition_logs": false,
+          "workout_history": false,
+          "body_metrics": true,
+          "sleep_logs": false,
+          "daily_reports": true
+        }
+      },
+      "timestamp": "2026-11-22T12:24:59.381Z"
+    },
+    {
+      "id": "log_1795350299366_wo0hh",
+      "type": "COACH_PERMISSION_REQUESTED",
+      "description": "בקשת הרשאות חדשה ממאמן test_coach_uid_101 למתאמן test_trainee_uid_202",
+      "meta": {
+        "coachId": "test_coach_uid_101",
+        "traineeId": "test_trainee_uid_202",
+        "categories": [
+          "nutrition_logs",
+          "workout_history",
+          "body_metrics",
+          "sleep_logs",
+          "daily_reports"
+        ]
+      },
+      "timestamp": "2026-11-22T12:24:59.366Z"
+    },
+    {
+      "id": "log_1795350298766_px8yo",
+      "type": "USER_ROLE_CHANGED",
+      "description": "שונה תפקיד משתמש promoted_coach_1795350298735 ל-coach",
+      "meta": {
+        "userId": "promoted_coach_1795350298735",
+        "role": "coach"
+      },
+      "timestamp": "2026-11-22T12:24:58.766Z"
+    },
+    {
+      "id": "log_1795350298745_czcmd",
+      "type": "USER_REGISTRATION_SUBMITTED",
+      "description": "הוגשה בקשת הרשמה (מתאמן): יוסי מתאמן לשעבר (yossi_1795350298735@example.com) - ממתין לאישור מנהל",
+      "meta": {
+        "userId": "promoted_coach_1795350298735",
+        "role": "trainee",
+        "email": "yossi_1795350298735@example.com"
+      },
+      "timestamp": "2026-11-22T12:24:58.745Z"
+    },
+    {
+      "id": "log_1795350298723_bvjdn",
+      "type": "COACH_CONNECTION_REQUESTED",
+      "description": "בקשת חיבור חדשה: מתאמן בדיקה אל מאמן בדיקה",
+      "meta": {
+        "traineeId": "trainee_test_1795350298699",
+        "coachId": "coach_test_1795350298699"
+      },
+      "timestamp": "2026-11-22T12:24:58.724Z"
     },
     {
       "id": "log_1795272954486_z116v",
@@ -28098,7 +28417,7 @@
       "status": "accepted",
       "initiatedBy": "trainee",
       "createdAt": "2026-11-21T13:05:47.574Z",
-      "updatedAt": "2026-11-21T15:48:34.861Z"
+      "updatedAt": "2026-12-02T04:51:10.831Z"
     },
     {
       "id": "trainee_test_1795266979568_coach_test_1795266979568",
@@ -28125,40 +28444,64 @@
       "updatedAt": "2026-11-21T13:46:51.090Z"
     },
     {
-      "id": "trainee_test_1795275309977_coach_test_1795275309977",
-      "requestId": "trainee_test_1795275309977_coach_test_1795275309977",
-      "traineeId": "trainee_test_1795275309977",
-      "coachId": "coach_test_1795275309977",
+      "id": "trainee_test_1795350298699_coach_test_1795350298699",
+      "requestId": "trainee_test_1795350298699_coach_test_1795350298699",
+      "traineeId": "trainee_test_1795350298699",
+      "coachId": "coach_test_1795350298699",
       "traineeDisplayName": "מתאמן בדיקה",
       "coachDisplayName": "מאמן בדיקה",
       "initiatedBy": "trainee",
       "status": "pending",
-      "createdAt": "2026-11-21T15:35:09.977Z",
-      "updatedAt": "2026-11-21T15:35:09.977Z"
+      "createdAt": "2026-11-22T12:24:58.699Z",
+      "updatedAt": "2026-11-22T12:24:58.699Z"
     },
     {
-      "id": "trainee_test_1795275388406_coach_test_1795275388406",
-      "requestId": "trainee_test_1795275388406_coach_test_1795275388406",
-      "traineeId": "trainee_test_1795275388406",
-      "coachId": "coach_test_1795275388406",
+      "id": "trainee_test_1796185268048_coach_test_1796185268048",
+      "requestId": "trainee_test_1796185268048_coach_test_1796185268048",
+      "traineeId": "trainee_test_1796185268048",
+      "coachId": "coach_test_1796185268048",
       "traineeDisplayName": "מתאמן בדיקה",
       "coachDisplayName": "מאמן בדיקה",
       "initiatedBy": "trainee",
       "status": "pending",
-      "createdAt": "2026-11-21T15:36:28.407Z",
-      "updatedAt": "2026-11-21T15:36:28.407Z"
+      "createdAt": "2026-12-02T04:21:08.048Z",
+      "updatedAt": "2026-12-02T04:21:08.048Z"
     },
     {
-      "id": "trainee_test_1795276113800_coach_test_1795276113800",
-      "requestId": "trainee_test_1795276113800_coach_test_1795276113800",
-      "traineeId": "trainee_test_1795276113800",
-      "coachId": "coach_test_1795276113800",
+      "id": "trainee_test_1796186950804_coach_test_1796186950804",
+      "requestId": "trainee_test_1796186950804_coach_test_1796186950804",
+      "traineeId": "trainee_test_1796186950804",
+      "coachId": "coach_test_1796186950804",
       "traineeDisplayName": "מתאמן בדיקה",
       "coachDisplayName": "מאמן בדיקה",
       "initiatedBy": "trainee",
       "status": "pending",
-      "createdAt": "2026-11-21T15:48:33.800Z",
-      "updatedAt": "2026-11-21T15:48:33.800Z"
+      "createdAt": "2026-12-02T04:49:10.804Z",
+      "updatedAt": "2026-12-02T04:49:10.805Z"
+    },
+    {
+      "id": "trainee_test_1796186997183_coach_test_1796186997183",
+      "requestId": "trainee_test_1796186997183_coach_test_1796186997183",
+      "traineeId": "trainee_test_1796186997183",
+      "coachId": "coach_test_1796186997183",
+      "traineeDisplayName": "מתאמן בדיקה",
+      "coachDisplayName": "מאמן בדיקה",
+      "initiatedBy": "trainee",
+      "status": "pending",
+      "createdAt": "2026-12-02T04:49:57.183Z",
+      "updatedAt": "2026-12-02T04:49:57.183Z"
+    },
+    {
+      "id": "trainee_test_1796187069394_coach_test_1796187069394",
+      "requestId": "trainee_test_1796187069394_coach_test_1796187069394",
+      "traineeId": "trainee_test_1796187069394",
+      "coachId": "coach_test_1796187069394",
+      "traineeDisplayName": "מתאמן בדיקה",
+      "coachDisplayName": "מאמן בדיקה",
+      "initiatedBy": "trainee",
+      "status": "pending",
+      "createdAt": "2026-12-02T04:51:09.394Z",
+      "updatedAt": "2026-12-02T04:51:09.394Z"
     }
   ],
   "trainerships": [
@@ -28175,7 +28518,7 @@
         "canViewDailyLogs": false
       },
       "createdAt": "2026-11-21T13:05:47.575Z",
-      "updatedAt": "2026-11-21T15:48:34.861Z"
+      "updatedAt": "2026-12-02T04:51:10.831Z"
     },
     {
       "relationId": "test_promoted_user_1795266347594_test_promoted_user_1795266347594",
@@ -28269,9 +28612,9 @@
       "createdAt": "2026-11-21T13:46:51.117Z"
     },
     {
-      "relationId": "test_promoted_user_1795273694639_test_promoted_user_1795273694639",
-      "trainerId": "test_promoted_user_1795273694639",
-      "traineeId": "test_promoted_user_1795273694639",
+      "relationId": "promoted_coach_1795350298735_promoted_coach_1795350298735",
+      "trainerId": "promoted_coach_1795350298735",
+      "traineeId": "promoted_coach_1795350298735",
       "status": "active",
       "permissions": {
         "canViewSleep": true,
@@ -28279,12 +28622,12 @@
         "canViewWorkouts": true,
         "canViewDailyLogs": true
       },
-      "createdAt": "2026-11-21T15:08:14.640Z"
+      "createdAt": "2026-11-22T12:24:58.751Z"
     },
     {
-      "relationId": "test_promoted_user_1795275266156_test_promoted_user_1795275266156",
-      "trainerId": "test_promoted_user_1795275266156",
-      "traineeId": "test_promoted_user_1795275266156",
+      "relationId": "test_promoted_user_1795350299909_test_promoted_user_1795350299909",
+      "trainerId": "test_promoted_user_1795350299909",
+      "traineeId": "test_promoted_user_1795350299909",
       "status": "active",
       "permissions": {
         "canViewSleep": true,
@@ -28292,12 +28635,12 @@
         "canViewWorkouts": true,
         "canViewDailyLogs": true
       },
-      "createdAt": "2026-11-21T15:34:26.157Z"
+      "createdAt": "2026-11-22T12:24:59.909Z"
     },
     {
-      "relationId": "promoted_coach_1795275309995_promoted_coach_1795275309995",
-      "trainerId": "promoted_coach_1795275309995",
-      "traineeId": "promoted_coach_1795275309995",
+      "relationId": "promoted_coach_1796185268062_promoted_coach_1796185268062",
+      "trainerId": "promoted_coach_1796185268062",
+      "traineeId": "promoted_coach_1796185268062",
       "status": "active",
       "permissions": {
         "canViewSleep": true,
@@ -28305,12 +28648,12 @@
         "canViewWorkouts": true,
         "canViewDailyLogs": true
       },
-      "createdAt": "2026-11-21T15:35:10.013Z"
+      "createdAt": "2026-12-02T04:21:08.078Z"
     },
     {
-      "relationId": "promoted_coach_1795275388423_promoted_coach_1795275388423",
-      "trainerId": "promoted_coach_1795275388423",
-      "traineeId": "promoted_coach_1795275388423",
+      "relationId": "test_promoted_user_1796185268988_test_promoted_user_1796185268988",
+      "trainerId": "test_promoted_user_1796185268988",
+      "traineeId": "test_promoted_user_1796185268988",
       "status": "active",
       "permissions": {
         "canViewSleep": true,
@@ -28318,12 +28661,12 @@
         "canViewWorkouts": true,
         "canViewDailyLogs": true
       },
-      "createdAt": "2026-11-21T15:36:28.441Z"
+      "createdAt": "2026-12-02T04:21:08.989Z"
     },
     {
-      "relationId": "test_promoted_user_1795275389531_test_promoted_user_1795275389531",
-      "trainerId": "test_promoted_user_1795275389531",
-      "traineeId": "test_promoted_user_1795275389531",
+      "relationId": "promoted_coach_1796186950817_promoted_coach_1796186950817",
+      "trainerId": "promoted_coach_1796186950817",
+      "traineeId": "promoted_coach_1796186950817",
       "status": "active",
       "permissions": {
         "canViewSleep": true,
@@ -28331,12 +28674,12 @@
         "canViewWorkouts": true,
         "canViewDailyLogs": true
       },
-      "createdAt": "2026-11-21T15:36:29.531Z"
+      "createdAt": "2026-12-02T04:49:10.832Z"
     },
     {
-      "relationId": "promoted_coach_1795276113836_promoted_coach_1795276113836",
-      "trainerId": "promoted_coach_1795276113836",
-      "traineeId": "promoted_coach_1795276113836",
+      "relationId": "promoted_coach_1796186997198_promoted_coach_1796186997198",
+      "trainerId": "promoted_coach_1796186997198",
+      "traineeId": "promoted_coach_1796186997198",
       "status": "active",
       "permissions": {
         "canViewSleep": true,
@@ -28344,12 +28687,12 @@
         "canViewWorkouts": true,
         "canViewDailyLogs": true
       },
-      "createdAt": "2026-11-21T15:48:33.850Z"
+      "createdAt": "2026-12-02T04:49:57.213Z"
     },
     {
-      "relationId": "test_promoted_user_1795276114878_test_promoted_user_1795276114878",
-      "trainerId": "test_promoted_user_1795276114878",
-      "traineeId": "test_promoted_user_1795276114878",
+      "relationId": "promoted_coach_1796187069411_promoted_coach_1796187069411",
+      "trainerId": "promoted_coach_1796187069411",
+      "traineeId": "promoted_coach_1796187069411",
       "status": "active",
       "permissions": {
         "canViewSleep": true,
@@ -28357,7 +28700,20 @@
         "canViewWorkouts": true,
         "canViewDailyLogs": true
       },
-      "createdAt": "2026-11-21T15:48:34.878Z"
+      "createdAt": "2026-12-02T04:51:09.428Z"
+    },
+    {
+      "relationId": "test_promoted_user_1796187070852_test_promoted_user_1796187070852",
+      "trainerId": "test_promoted_user_1796187070852",
+      "traineeId": "test_promoted_user_1796187070852",
+      "status": "active",
+      "permissions": {
+        "canViewSleep": true,
+        "canViewNutrition": true,
+        "canViewWorkouts": true,
+        "canViewDailyLogs": true
+      },
+      "createdAt": "2026-12-02T04:51:10.853Z"
     }
   ],
   "coachingPermissionRequests": [
@@ -28383,8 +28739,8 @@
       },
       "status": "accepted",
       "createdAt": "2026-11-21T13:16:49.308Z",
-      "updatedAt": "2026-11-21T15:48:34.305Z",
-      "respondedAt": "2026-11-21T15:48:34.305Z"
+      "updatedAt": "2026-12-02T04:51:10.134Z",
+      "respondedAt": "2026-12-02T04:51:10.134Z"
     }
   ],
   "permissionScopes": [
@@ -28403,7 +28759,7 @@
       },
       "status": "active",
       "createdAt": "2026-11-21T13:16:49.323Z",
-      "updatedAt": "2026-11-21T15:48:34.305Z"
+      "updatedAt": "2026-12-02T04:51:10.134Z"
     },
     {
       "id": "QNI6q1xFzIM6zgzUnmEQtzQQDWa2_FtYgn9r2PVWtouP1r16bJYS5Ats2",
@@ -28425,14 +28781,14 @@
   ],
   "pendingTasks": [
     {
-      "id": "task_1795276115181_rtf9",
+      "id": "task_1796187071198_nk47",
       "coachId": "coach_test_1",
       "traineeId": "trainee_test_1",
       "type": "weight_check",
       "title": "שקילה שבועית",
       "status": "completed",
-      "createdAt": "2026-11-21T15:48:35.181Z",
-      "completedAt": "2026-11-21T15:48:35.209Z"
+      "createdAt": "2026-12-02T04:51:11.198Z",
+      "completedAt": "2026-12-02T04:51:11.208Z"
     }
   ],
   "nutritionGoals": [
@@ -28445,15 +28801,15 @@
       "targetProteinGrams": 180,
       "targetCarbsGrams": 260,
       "targetFatsGrams": 75,
-      "startDate": "2026-11-21T15:48:35.219Z",
+      "startDate": "2026-12-02T04:51:11.219Z",
       "isActive": true,
-      "updatedAt": "2026-11-21T15:48:35.219Z"
+      "updatedAt": "2026-12-02T04:51:11.219Z"
     }
   ],
   "workoutTemplates": [
     {
-      "id": "coach_1795276115227",
-      "templateId": "coach_1795276115227",
+      "id": "coach_1796187071228",
+      "templateId": "coach_1796187071228",
       "creatorId": "coach_test_1",
       "assignedToId": "trainee_test_1",
       "name": "אימון כוח A",
@@ -28469,8 +28825,8 @@
         }
       ],
       "durationMinutes": 45,
-      "createdAt": "2026-11-21T15:48:35.227Z",
-      "updatedAt": "2026-11-21T15:48:35.227Z"
+      "createdAt": "2026-12-02T04:51:11.228Z",
+      "updatedAt": "2026-12-02T04:51:11.228Z"
     }
   ]
 }

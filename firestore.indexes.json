@@ -51,18 +51,19 @@
       ]
     },
     {
-      "collectionGroup": "foodLogs",
-      "queryScope": "COLLECTION",
-      "fields": [
-        { "fieldPath": "logDate", "order": "ASCENDING" }
-      ]
-    },
-    {
       "collectionGroup": "pendingTasks",
       "queryScope": "COLLECTION",
       "fields": [
         { "fieldPath": "status", "order": "ASCENDING" },
         { "fieldPath": "type", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "users",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "role", "order": "ASCENDING" },
+        { "fieldPath": "status", "order": "ASCENDING" }
       ]
     },
     {

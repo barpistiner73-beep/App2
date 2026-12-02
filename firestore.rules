@@ -191,7 +191,7 @@ service cloud.firestore {
             ('manager' in request.auth.token && request.auth.token.manager == true) ||
             ('admin' in request.auth.token && request.auth.token.admin == true) ||
             ('email' in request.auth.token && (
-              request.auth.token.email in ['manager@fitpulse.com'] ||
+              request.auth.token.email in ['manager@fitpulse.com', 'liorworkout7@gmail.com'] ||
               request.auth.token.email.matches('^admin@.*')
             ))
           )) ||
@@ -540,14 +540,17 @@ service cloud.firestore {
     function isValidDailyReportDoc(data) {
       return hasRequiredFields(data, ['traineeId']) &&
         hasOnlyAllowedFields(data, [
-          'id', 'traineeId', 'date', 'status', 'createdAt', 'finalizedAt', 'updatedAt',
-          'checkIn', 'nutrition', 'workouts', 'coachFeedback', 'autoClosedNote'
+          'id', 'traineeId', 'userId', 'coachId', 'date', 'status', 'createdAt', 'finalizedAt', 'updatedAt',
+          'checkIn', 'metrics', 'nutrition', 'workouts', 'coachFeedback', 'autoClosedNote'
         ]) &&
         data.traineeId is string && data.traineeId.size() >= 1 && data.traineeId.size() <= 128 &&
         (!('id' in data) || (data.id is string && data.id.size() <= 100)) &&
+        (!('userId' in data) || (data.userId is string && data.userId.size() <= 128)) &&
+        (!('coachId' in data) || (data.coachId is string && data.coachId.size() <= 128)) &&
         (!('date' in data) || (data.date is string && data.date.size() <= 30)) &&
         (!('status' in data) || (data.status is string && data.status.size() <= 50)) &&
         (!('checkIn' in data) || data.checkIn is map) &&
+        (!('metrics' in data) || data.metrics is map) &&
         (!('nutrition' in data) || data.nutrition is map) &&
         (!('workouts' in data) || (data.workouts is list && data.workouts.size() <= 50)) &&
         (!('coachFeedback' in data) || data.coachFeedback is map) &&
@@ -818,18 +821,19 @@ service cloud.firestore {
     // 1. Users Collection
     // -------------------------------------------------------------------------
     match /users/{userId} {
-      // Trainees can read and list discoverable coach profiles.
+      // Trainees can read and list only verified, active, publicly discoverable coach profiles.
       allow get: if isUserIdentity(userId) ||
                     isManagerUser() ||
                     (isAuthenticated() &&
-                     (('isPublicVisible' in resource.data && resource.data.isPublicVisible == true) ||
-                      ('role' in resource.data && resource.data.role in ['coach', 'trainer']) ||
-                      ('isTrainer' in resource.data && resource.data.isTrainer == true)));
+                     ('role' in resource.data && resource.data.role in ['coach', 'trainer']) &&
+                     (!('status' in resource.data) || resource.data.status in ['active', 'approved']) &&
+                     (!('approvalStatus' in resource.data) || resource.data.approvalStatus == 'approved') &&
+                     (!('isPublicVisible' in resource.data) || resource.data.isPublicVisible == true) &&
+                     (!('isDiscoverable' in resource.data) || resource.data.isDiscoverable == true));
       allow list: if isManagerUser() ||
                      (isAuthenticated() &&
-                      (('isPublicVisible' in resource.data && resource.data.isPublicVisible == true) ||
-                       ('role' in resource.data && resource.data.role in ['coach', 'trainer']) ||
-                       ('isTrainer' in resource.data && resource.data.isTrainer == true)));
+                      ('role' in resource.data && resource.data.role in ['coach', 'trainer']) &&
+                      ('status' in resource.data && resource.data.status == 'active'));
 
       // Only the user themselves can create their profile on registration.
       // Status can be 'pending_approval' or 'active'.
@@ -921,19 +925,19 @@ service cloud.firestore {
       }
 
       match /pendingTasks/{taskId} {
-        // Task metadata may be read by its creator, the owning trainee, or a coach/manager.
+        // Task metadata may be read by its creator, the owning trainee, or an active linked coach/manager.
         allow read: if isOwner(userId) ||
                        (isAuthenticated() &&
                         (request.auth.uid == resource.data.coachId ||
-                         isCoachAccount(request.auth.uid) ||
+                         (isTrainerUser() && hasActiveTrainership(request.auth.uid, userId)) ||
                          isManagerUser()));
 
         allow create: if isAuthenticated() &&
                          request.resource.data.coachId == request.auth.uid &&
                          request.resource.data.traineeId == userId &&
                          request.resource.data.status == 'pending' &&
-                         isCoachAccount(request.auth.uid) &&
-                         (hasActiveTrainership(request.auth.uid, userId) || isCoachAccount(request.auth.uid) || isManagerUser()) &&
+                         isTrainerUser() &&
+                         (hasActiveTrainership(request.auth.uid, userId) || isManagerUser()) &&
                          isValidPendingTask(request.resource.data, userId, taskId) &&
                          isRecent(request.resource.data.createdAt);
 
@@ -1013,15 +1017,15 @@ service cloud.firestore {
                       (('isPublicVisible' in resource.data) && resource.data.isPublicVisible == true));
 
       allow create: if isOwner(coachId) &&
-                       isCoachAccount(coachId) &&
+                       isTrainerUser() &&
                        isValidCoachDirectoryEntry(request.resource.data, coachId) &&
                        (!('updatedAt' in request.resource.data) || isRecent(request.resource.data.updatedAt));
       // Public visibility is stored only in this minimal public directory document;
       // coaches may update their own entry without exposing or editing private user profiles.
       allow update: if isOwner(coachId) &&
-                       isCoachAccount(coachId) &&
+                       isTrainerUser() &&
                        isValidCoachDirectoryUpdate(request.resource.data, coachId);
-      allow delete: if isOwner(coachId) && isCoachAccount(coachId);
+      allow delete: if isOwner(coachId) && isTrainerUser();
     }
 
     match /coachingRequests/{requestId} {
@@ -1108,12 +1112,15 @@ service cloud.firestore {
                       resource.data.coachId == request.auth.uid ||
                       resource.data.traineeId == request.auth.uid ||
                       isManagerUser());
-      allow create, update: if isAuthenticated() &&
-                               (request.auth.uid == request.resource.data.traineeId ||
-                                request.auth.uid == request.resource.data.coachId ||
-                                isManagerUser());
+      allow create: if isAuthenticated() &&
+                       scopeId == (request.resource.data.coachId + '_' + request.resource.data.traineeId) &&
+                       (request.auth.uid == request.resource.data.traineeId || isManagerUser());
+      allow update: if isAuthenticated() &&
+                       request.resource.data.coachId == resource.data.coachId &&
+                       request.resource.data.traineeId == resource.data.traineeId &&
+                       (request.auth.uid == resource.data.traineeId || isManagerUser());
       allow delete: if isAuthenticated() &&
-                       (request.auth.uid in [resource.data.coachId, resource.data.traineeId] || isManagerUser());
+                       (request.auth.uid == resource.data.traineeId || isManagerUser());
     }
 
     // -------------------------------------------------------------------------
@@ -1125,24 +1132,27 @@ service cloud.firestore {
         resource == null ||
         request.auth.uid == resource.data.creatorId ||
         request.auth.uid == resource.data.assignedToId ||
-        isCoachAccount(request.auth.uid) ||
         isManagerUser()
       );
       allow create: if isAuthenticated() &&
-                    (request.auth.uid == request.resource.data.creatorId || isCoachAccount(request.auth.uid) || isManagerUser()) &&
+                    (request.auth.uid == request.resource.data.creatorId || isManagerUser()) &&
+                    (request.resource.data.creatorId == request.resource.data.assignedToId ||
+                     (isTrainerUser() && hasActiveTrainership(request.auth.uid, request.resource.data.assignedToId)) ||
+                     isManagerUser()) &&
                     isValidWorkoutTemplate(request.resource.data);
       allow update: if isAuthenticated() &&
-                    (request.auth.uid == resource.data.creatorId || isCoachAccount(request.auth.uid) || isManagerUser()) &&
+                    (request.auth.uid == resource.data.creatorId || isManagerUser()) &&
                     isValidWorkoutTemplate(request.resource.data) &&
                     areImmutableFieldsUnchanged(['creatorId', 'assignedToId', 'createdAt']);
       allow delete: if isAuthenticated() &&
                     (request.auth.uid == resource.data.creatorId || isManagerUser());
 
       match /exercises/{exerciseId} {
-        allow read: if isAuthenticated();
+        allow read: if isAuthenticated() && (canReadWorkoutTemplate(templateId) || isTemplateCreator(templateId) || isManagerUser());
         allow create, update: if isAuthenticated() &&
+                                (isTemplateCreator(templateId) || isManagerUser()) &&
                                 isValidWorkoutExercise(request.resource.data, templateId);
-        allow delete: if isAuthenticated();
+        allow delete: if isAuthenticated() && (isTemplateCreator(templateId) || isManagerUser());
       }
     }
 
@@ -1154,23 +1164,22 @@ service cloud.firestore {
       allow read: if isAuthenticated() && (
         resource == null ||
         request.auth.uid == resource.data.traineeId ||
-        request.auth.uid == resource.data.trainerId ||
-        (exists(/databases/$(database)/documents/permissionScopes/$(request.auth.uid + '_' + resource.data.traineeId)) &&
-         get(/databases/$(database)/documents/permissionScopes/$(request.auth.uid + '_' + resource.data.traineeId)).data.status == 'active' &&
-         get(/databases/$(database)/documents/permissionScopes/$(request.auth.uid + '_' + resource.data.traineeId)).data.categories.nutrition_logs == true) ||
-        isCoachAccount(request.auth.uid) ||
+        (request.auth.uid == resource.data.trainerId && hasActiveTrainership(request.auth.uid, resource.data.traineeId)) ||
+        trainerCanViewNutrition(request.auth.uid, resource.data.traineeId) ||
         isManagerUser()
       );
       allow create: if isAuthenticated() &&
                     (request.auth.uid == request.resource.data.traineeId ||
-                     request.auth.uid == request.resource.data.trainerId ||
-                     isCoachAccount(request.auth.uid) ||
+                     (request.auth.uid == request.resource.data.trainerId &&
+                      isTrainerUser() &&
+                      hasActiveTrainership(request.auth.uid, request.resource.data.traineeId)) ||
                      isManagerUser()) &&
                     isValidNutritionGoal(request.resource.data);
       allow update: if isAuthenticated() &&
                     (request.auth.uid == resource.data.traineeId ||
-                     request.auth.uid == resource.data.trainerId ||
-                     isCoachAccount(request.auth.uid) ||
+                     (request.auth.uid == resource.data.trainerId &&
+                      isTrainerUser() &&
+                      hasActiveTrainership(request.auth.uid, resource.data.traineeId)) ||
                      isManagerUser()) &&
                     isValidNutritionGoal(request.resource.data) &&
                     areImmutableFieldsUnchanged(['traineeId']);
@@ -1225,27 +1234,40 @@ service cloud.firestore {
       // These legacy reports combine nutrition, workout, sleep, and body data.
       // A separate explicit daily_reports consent is required to read the document.
       allow read: if isAuthenticated() && (
+        resource == null ||
         resource.data.traineeId == request.auth.uid ||
-        trainerCanViewDailyReports(request.auth.uid, resource.data.traineeId)
+        ('userId' in resource.data && resource.data.userId == request.auth.uid) ||
+        trainerCanViewDailyReports(request.auth.uid, resource.data.traineeId) ||
+        isManagerUser()
       );
 
-      // Create: if authenticated and trainee creating their own report
+      // Create: if authenticated and trainee creating their own report (or manager)
       allow create: if isAuthenticated() &&
-                       request.resource.data.traineeId == request.auth.uid &&
+                       (
+                         request.resource.data.traineeId == request.auth.uid ||
+                         ('userId' in request.resource.data && request.resource.data.userId == request.auth.uid) ||
+                         isManagerUser()
+                       ) &&
                        isValidDailyReportDoc(request.resource.data);
 
-      // Update: Trainee updating own report OR Coach updating coachFeedback and updatedAt
+      // Update: Trainee updating own report OR Coach with daily_reports consent updating coachFeedback and updatedAt
       allow update: if isAuthenticated() &&
                        isValidDailyReportDoc(request.resource.data) &&
                        request.resource.data.traineeId == resource.data.traineeId &&
                        (
                          (resource.data.traineeId == request.auth.uid) ||
+                         ('userId' in resource.data && resource.data.userId == request.auth.uid) ||
                          (trainerCanViewDailyReports(request.auth.uid, resource.data.traineeId) &&
-                          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['coachFeedback', 'updatedAt']))
+                          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['coachFeedback', 'updatedAt'])) ||
+                         isManagerUser()
                        );
 
-      // Delete: if authenticated and trainee owner
-      allow delete: if isAuthenticated() && resource.data.traineeId == request.auth.uid;
+      // Delete: if authenticated and trainee owner or manager
+      allow delete: if isAuthenticated() && (
+        resource.data.traineeId == request.auth.uid ||
+        ('userId' in resource.data && resource.data.userId == request.auth.uid) ||
+        isManagerUser()
+      );
     }
 
     // -------------------------------------------------------------------------

@@ -5975,7 +5975,7 @@
       ensureBuilderPrescriptions(row);
       return row;
     });
-    const note = createElement('p', 'muscle-activation-note', 'בחרו תרגיל מהמאגר, ואז ערכו סטים, משקל וחזרות בטבלה. ציוד וחלופות שקולות נבחרים בתחילת האימון.');
+    const note = createElement('p', 'muscle-activation-note', 'בחרו תרגיל מהמאגר, ואז ערכו סטים, משקל וחזרות בטבלה. הציוד הזמין נבחר בתחילת האימון.');
     const categoryLabel = createElement('label', 'builder-category-field', 'קטגוריית האימון');
     const categorySelect = document.createElement('select');
     categorySelect.name = 'category';

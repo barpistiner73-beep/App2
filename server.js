@@ -3,6 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const db = require('./database');
 const admin = require('firebase-admin');
+const { makeHandler: makeFoodRouteHandler } = require('./api/foodRoutes');
 
 const FIREBASE_PROJECT_ID = process.env.FIREBASE_PROJECT_ID || 'fitnessnutritionapp-ab381';
 if (!admin.apps.length) {
@@ -120,7 +121,10 @@ async function verifyAuthToken(req) {
       email: decoded.email || null,
       emailVerified: decoded.email_verified === true,
       name: decoded.name || null,
-      claims: decoded
+      claims: decoded,
+      // Raw token: the food routes forward it to the Firestore REST API so that
+      // firestore.rules are evaluated as this user (see api/firestoreRest.js).
+      token
     };
   } catch (err) {
     console.warn('[Server Auth] Token rejected:', err.code || err.message);
@@ -158,6 +162,7 @@ async function getAuthContext(req) {
     blocked,
     isManager,
     isCoach,
+    idToken: auth.token,
     // Legacy demo records map a login to a client_N trainee id.
     ownTraineeIds: [auth.uid, profile?.traineeId].filter(Boolean)
   };
@@ -207,6 +212,9 @@ function assertParty(ctx, coachId, traineeId) {
   throw new HttpError(403, 'Not a party to this relationship');
 }
 
+// Barcode lookup, personal food library and admin food approval (api/foodRoutes.js).
+const handleFoodRoutes = makeFoodRouteHandler({ HttpError, sendJson, parseJsonBody, requireUser, requireManager });
+
 const server = http.createServer(async (req, res) => {
   const parsedUrl = new URL(req.url, 'http://localhost');
   const query = parsedUrl.searchParams;
@@ -239,6 +247,8 @@ const server = http.createServer(async (req, res) => {
           timestamp: new Date().toISOString()
         });
       }
+
+      if (await handleFoodRoutes(req, res, pathname, method, query)) return;
 
       // GET /api/coaches (Discoverable coaches with role === 'coach' or isTrainer === true)
       if (pathname === '/api/coaches' && method === 'GET') {
@@ -768,8 +778,9 @@ const server = http.createServer(async (req, res) => {
       }
 
       // POST /api/foods (Add new food item)
+      // Only managers write the central catalog (same rule as Firestore foods/).
       if (pathname === '/api/foods' && method === 'POST') {
-        const ctx = await requireCoach(req);
+        const ctx = await requireManager(req);
         const body = await parseJsonBody(req);
         if (!body.name || body.calories === undefined) {
           return sendJson(res, 400, { success: false, error: 'Food name and calories are required' });
@@ -802,7 +813,7 @@ const server = http.createServer(async (req, res) => {
           locationType: body.locationType || '',
           region: body.region || '',
           address: body.address || '',
-          verified: ctx.isManager && Boolean(body.verified),
+          verified: Boolean(body.verified),
           createdAt: new Date().toISOString(),
           updatedAt: new Date().toISOString()
         };

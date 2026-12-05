@@ -237,7 +237,7 @@
     : [];
   FIT_DATA.presetWorkouts.push(...state.customRoutines);
   state.scannedFoods = Array.isArray(state.scannedFoods)
-    ? state.scannedFoods.filter(food => food && typeof food.id === 'string' && food.id.startsWith('off-') && typeof food.name === 'string' && Number.isFinite(food.calories))
+    ? state.scannedFoods.filter(food => food && typeof food.id === 'string' && /^(off|pf|fc)-/.test(food.id) && typeof food.name === 'string' && Number.isFinite(food.calories))
     : [];
   FIT_DATA.foodsDatabase.push(...state.scannedFoods.filter(cached => !FIT_DATA.foodsDatabase.some(food => food.id === cached.id)));
   state.customFoods = Array.isArray(state.customFoods) ? state.customFoods : [];
@@ -442,6 +442,7 @@
     if (tabId === 'tab-daily-report') renderDailyReportTab();
     if (tabId === 'tab-coach') renderCoach();
     if (tabId === 'tab-app-manager') renderAppManager();
+    if (tabId === 'tab-nutrition') loadPersonalFoodLibrary();
   }
 
   function getDailyNutrition() {
@@ -584,7 +585,7 @@
 
   function cacheLocalFood(food) {
     if (!food?.id) return;
-    const cachedIndex = state.scannedFoods.findIndex(item => item.id === food.id || item.barcode === food.barcode);
+    const cachedIndex = state.scannedFoods.findIndex(item => item.id === food.id || (food.barcode && item.barcode === food.barcode));
     if (cachedIndex >= 0) state.scannedFoods[cachedIndex] = food;
     else state.scannedFoods.push(food);
     writeStorage(STORAGE_KEYS.scannedFoods, state.scannedFoods);
@@ -2414,58 +2415,185 @@
     renderDashboard();
   }
 
+  // ---------------------------------------------------------------------------
+  // Barcode food editor (scan result / manual entry)
+  //   mode 'log'  : item already in the approved catalog or in the user's personal
+  //                 library -> values are read-only, the button only logs the meal.
+  //   mode 'save' : new item (external DB hit or manual entry) -> saved to
+  //                 users/{uid}/personalFoods + a pending foodRequests entry via the API,
+  //                 then logged.
+  // ---------------------------------------------------------------------------
+  const FOOD_SOURCE_LABELS = {
+    catalog: '✓ מאגר מזון מאושר',
+    personal: '★ המאגר האישי שלך',
+    openfoodfacts: 'נמצא ב־Open Food Facts',
+    usda: 'נמצא ב־USDA FoodData Central',
+    manual: 'הזנה ידנית',
+    scraped: 'חולץ מקישור המוצר'
+  };
+  const FOOD_REQUEST_LABELS = {
+    pending: '⏳ ממתין לאישור מנהל',
+    approved: '✓ אושר והתווסף למאגר',
+    rejected: '✕ נדחה (נשאר במאגר האישי שלך)'
+  };
+  const BARCODE_EDITOR_NUMERIC_FIELDS = {
+    barcodeFoodCaloriesField: ['macrosPer100g', 'calories'],
+    barcodeFoodProteinField: ['macrosPer100g', 'protein'],
+    barcodeFoodCarbsField: ['macrosPer100g', 'carbs'],
+    barcodeFoodFatsField: ['macrosPer100g', 'fats'],
+    barcodeFoodSaturatedFatsField: ['macrosPer100g', 'saturatedFats'],
+    barcodeFoodTransFatsField: ['macrosPer100g', 'transFats'],
+    barcodeFoodSodiumField: ['micronutrients', 'sodium'],
+    barcodeFoodPotassiumField: ['micronutrients', 'potassium'],
+    barcodeFoodCalciumField: ['micronutrients', 'calcium'],
+    barcodeFoodIronField: ['micronutrients', 'iron'],
+    barcodeFoodVitaminCField: ['micronutrients', 'vitaminC'],
+    barcodeFoodOmega3Field: ['fattyAcids', 'omega3'],
+    barcodeFoodOmega6Field: ['fattyAcids', 'omega6']
+  };
+
+  function foodRecordApi() {
+    return window.FitPulseFoodRecord || null;
+  }
+
+  function setInputValue(id, value) {
+    const el = byId(id);
+    if (el) el.value = value === null || value === undefined ? '' : String(value);
+  }
+
+  function renderFoodWarnings(listId, warnings) {
+    const list = byId(listId);
+    if (!list) return;
+    list.replaceChildren();
+    (warnings || []).forEach(text => list.append(createElement('li', '', text)));
+    list.hidden = !(warnings && warnings.length);
+  }
+
   function openBarcodeFoodEditor(options = {}) {
     const dialog = byId('barcodeFoodEditorDialog');
     if (!dialog) return;
     dialog.hidden = false;
     const loading = byId('barcodeFoodEditorLoading');
     const form = byId('barcodeFoodEditorForm');
-    if (loading) loading.hidden = !options.loading;
+    const info = byId('barcodeFoodLookupInfo');
+    if (loading) {
+      loading.hidden = !options.loading;
+      loading.textContent = options.loadingText || 'מחפש מוצר…';
+    }
     if (form) form.hidden = Boolean(options.loading);
-    if (byId('barcodeFoodEditorTitle')) {
-      byId('barcodeFoodEditorTitle').textContent = options.title || 'אישור מוצר';
+    if (info) info.hidden = Boolean(options.loading);
+    if (byId('barcodeFoodEditorTitle')) byId('barcodeFoodEditorTitle').textContent = options.title || 'אישור מוצר';
+    if (byId('barcodeFoodEditorEyebrow')) byId('barcodeFoodEditorEyebrow').textContent = options.eyebrow || 'סריקת מוצר';
+    if (byId('barcodeFoodEditorHint')) byId('barcodeFoodEditorHint').textContent = options.hint || 'בדקו את הערכים ל־100 גרם לפני הוספה ליומן.';
+    if (options.loading) {
+      renderFoodWarnings('barcodeFoodWarnings', []);
+      return;
     }
-    if (byId('barcodeFoodEditorEyebrow')) {
-      byId('barcodeFoodEditorEyebrow').textContent = options.eyebrow || 'מאגר מזון שיתופי';
+
+    const food = options.food || {};
+    const macros = food.macrosPer100g || {};
+    const micros = food.micronutrients || {};
+    const fatty = food.fattyAcids || {};
+    const mode = options.mode === 'log' ? 'log' : 'save';
+    state.barcodeEditor = {
+      mode,
+      status: options.status || 'manual',
+      food,
+      warningsConfirmed: false
+    };
+
+    setInputValue('barcodeFoodCodeField', food.barcode || options.barcode || '');
+    setInputValue('barcodeFoodNameField', food.name || '');
+    setInputValue('barcodeFoodBrandField', food.brand || '');
+    setInputValue('barcodeFoodServingSizeField', food.servingSize || '');
+    setInputValue('barcodeFoodServingGramsField', food.servingGrams ?? '');
+    setInputValue('barcodeFoodFiberField', food.fiber ?? '');
+    setInputValue('barcodeFoodSugarField', food.sugar ?? '');
+    Object.entries(BARCODE_EDITOR_NUMERIC_FIELDS).forEach(([id, [group, key]]) => {
+      const source = group === 'macrosPer100g' ? macros : group === 'micronutrients' ? micros : fatty;
+      const fallback = ['calories', 'protein', 'carbs', 'fats'].includes(key) ? '' : 0;
+      setInputValue(id, source[key] ?? fallback);
+    });
+    setInputValue('barcodeFoodSourceField', food.source || 'manual');
+    setInputValue('barcodeFoodSourceIdField', food.sourceId || '');
+    setInputValue('barcodeFoodSourceUrlField', food.sourceUrl || '');
+    setInputValue('barcodeFoodImageUrlField', food.imageUrl || '');
+    setInputValue('barcodeFoodGramsField', options.grams || food.servingGrams || 100);
+
+    if (form) {
+      form.querySelectorAll('input:not([type="hidden"])').forEach(input => {
+        if (input.id === 'barcodeFoodGramsField') return;
+        input.readOnly = mode === 'log' || (input.id === 'barcodeFoodCodeField' && Boolean(options.lockBarcode));
+      });
     }
-    if (byId('barcodeFoodEditorHint')) {
-      byId('barcodeFoodEditorHint').textContent = options.hint || 'בדקו את הערכים ל־100 גרם לפני הוספה ליומן ולמאגר.';
+
+    const badge = byId('barcodeFoodSourceBadge');
+    if (badge) {
+      const key = ['catalog', 'personal'].includes(options.status) ? options.status : (food.source || 'manual');
+      badge.textContent = FOOD_SOURCE_LABELS[key] || key;
+      badge.dataset.source = key;
     }
-    if (options.loading) return;
-    byId('barcodeFoodCodeField').value = options.barcode || '';
-    byId('barcodeFoodCodeField').readOnly = Boolean(options.barcode);
-    [
-      'barcodeFoodNameField', 'barcodeFoodBrandField', 'barcodeFoodCaloriesField',
-      'barcodeFoodProteinField', 'barcodeFoodCarbsField', 'barcodeFoodFatsField',
-      'barcodeFoodSaturatedFatsField', 'barcodeFoodTransFatsField',
-      'barcodeFoodSodiumField', 'barcodeFoodPotassiumField', 'barcodeFoodCalciumField',
-      'barcodeFoodIronField', 'barcodeFoodVitaminCField', 'barcodeFoodOmega3Field',
-      'barcodeFoodOmega6Field'
-    ].forEach(id => { byId(id).readOnly = Boolean(options.exists); });
-    byId('barcodeFoodNameField').value = options.name || '';
-    byId('barcodeFoodBrandField').value = options.brand || '';
-    byId('barcodeFoodCaloriesField').value = options.calories ?? '';
-    byId('barcodeFoodProteinField').value = options.protein ?? '';
-    byId('barcodeFoodCarbsField').value = options.carbs ?? '';
-    byId('barcodeFoodFatsField').value = options.fats ?? options.fat ?? '';
-    byId('barcodeFoodSaturatedFatsField').value = options.saturatedFats ?? 0;
-    byId('barcodeFoodTransFatsField').value = options.transFats ?? 0;
-    byId('barcodeFoodSodiumField').value = options.sodium ?? 0;
-    byId('barcodeFoodPotassiumField').value = options.potassium ?? 0;
-    byId('barcodeFoodCalciumField').value = options.calcium ?? 0;
-    byId('barcodeFoodIronField').value = options.iron ?? 0;
-    byId('barcodeFoodVitaminCField').value = options.vitaminC ?? 0;
-    byId('barcodeFoodOmega3Field').value = options.omega3 ?? 0;
-    byId('barcodeFoodOmega6Field').value = options.omega6 ?? 0;
-    byId('barcodeFoodGramsField').value = options.grams || 100;
-    byId('barcodeFoodSourceField').value = options.source || 'manual';
-    if (form) form.dataset.exists = options.exists ? '1' : '';
+    const requestBadge = byId('barcodeFoodRequestBadge');
+    if (requestBadge) {
+      const label = FOOD_REQUEST_LABELS[food.requestStatus];
+      requestBadge.hidden = !(options.status === 'personal' && label);
+      requestBadge.textContent = label ? `${label}${food.reviewNote ? ` · ${food.reviewNote}` : ''}` : '';
+      requestBadge.dataset.status = food.requestStatus || '';
+    }
+    const link = byId('barcodeFoodSourceLink');
+    if (link) {
+      const url = /^https:\/\//i.test(food.sourceUrl || '') ? food.sourceUrl : '';
+      link.hidden = !url;
+      link.href = url || '#';
+    }
+    if (info) info.hidden = false;
+    renderFoodWarnings('barcodeFoodWarnings', options.warnings || []);
+    if (byId('barcodeFoodSubmitNote')) byId('barcodeFoodSubmitNote').hidden = mode !== 'save';
     if (byId('barcodeFoodSaveBtn')) {
-      byId('barcodeFoodSaveBtn').textContent = options.exists
-        ? 'הוספה ליומן הארוחות'
-        : 'אישור, שמירה למאגר והוספה ליומן';
+      byId('barcodeFoodSaveBtn').textContent = mode === 'log' ? 'הוספה ליומן הארוחות' : 'שמירה במאגר האישי והוספה ליומן';
     }
+    updateBarcodePerServing();
     setBarcodeEditorError('');
+  }
+
+  function readBarcodeEditorRecord() {
+    const value = id => byId(id)?.value ?? '';
+    const record = {
+      barcode: value('barcodeFoodCodeField').trim() || null,
+      name: value('barcodeFoodNameField'),
+      brand: value('barcodeFoodBrandField'),
+      servingSize: value('barcodeFoodServingSizeField'),
+      servingGrams: value('barcodeFoodServingGramsField'),
+      fiber: value('barcodeFoodFiberField'),
+      sugar: value('barcodeFoodSugarField'),
+      source: value('barcodeFoodSourceField') || 'manual',
+      sourceId: value('barcodeFoodSourceIdField'),
+      sourceUrl: value('barcodeFoodSourceUrlField'),
+      imageUrl: value('barcodeFoodImageUrlField'),
+      macrosPer100g: {},
+      micronutrients: {},
+      fattyAcids: {}
+    };
+    Object.entries(BARCODE_EDITOR_NUMERIC_FIELDS).forEach(([id, [group, key]]) => {
+      record[group][key] = value(id);
+    });
+    return record;
+  }
+
+  function updateBarcodePerServing() {
+    const el = byId('barcodeFoodPerServing');
+    const grams = Number(byId('barcodeFoodServingGramsField')?.value);
+    const oneServingBtn = byId('barcodeFoodOneServingBtn');
+    if (oneServingBtn) oneServingBtn.hidden = !(grams > 0);
+    if (!el) return;
+    if (!(grams > 0)) {
+      el.hidden = true;
+      return;
+    }
+    const per = key => (Number(byId(key)?.value) || 0) * grams / 100;
+    const fmt = n => (Math.round(n * 10) / 10).toLocaleString('he-IL');
+    el.textContent = `מנה (${fmt(grams)} ג): ${fmt(per('barcodeFoodCaloriesField'))} קק״ל · חלבון ${fmt(per('barcodeFoodProteinField'))} ג · פחמימות ${fmt(per('barcodeFoodCarbsField'))} ג · שומן ${fmt(per('barcodeFoodFatsField'))} ג`;
+    el.hidden = false;
   }
 
   function closeBarcodeFoodEditor() {
@@ -2622,239 +2750,474 @@
     }
   }
 
-  async function lookupOpenFoodFacts(barcode) {
-    const response = await fetch(`https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(barcode)}.json?fields=product_name,product_name_en,brands,categories,generic_name,_keywords,nutriments`);
-    if (!response.ok) return null;
-    const result = await response.json();
-    if (result.status !== 1 || !result.product) return null;
-    return normalizeScannedProduct(barcode, result.product);
+  /** Flat diary food (see addFoodToLog) built from a normalized food record. */
+  function diaryFoodFromRecord(record, kind, idValue) {
+    const api = foodRecordApi();
+    const label = kind === 'fc' ? 'מאגר מזון מאושר' : 'המאגר האישי שלי';
+    const sourceName = { openfoodfacts: 'Open Food Facts', usda: 'USDA FoodData Central', manual: 'manual entry', scraped: 'product page' }[record.source] || record.source || 'manual entry';
+    const extra = {
+      id: `${kind}-${idValue}`,
+      cachedFrom: kind,
+      categoryName: record.brand ? `${label} · ${record.brand}` : label,
+      source: kind === 'fc' ? `FitPulse approved catalog (${sourceName})` : `Personal food library (${sourceName})`,
+      unknownNutrients: ['fiber', 'sugar'].filter(key => typeof record[key] !== 'number').concat(['addedSugar'])
+    };
+    if (api?.toDiaryFood) return api.toDiaryFood(record, extra);
+    const m = record.macrosPer100g || {};
+    return { ...extra, name: record.name, barcode: record.barcode || null, defaultGrams: 100, unitName: '100 g', calories: m.calories, protein: m.protein, carbs: m.carbs, fat: m.fats, icon: '📦' };
+  }
+
+  async function readApiJson(response) {
+    try { return await response.json(); } catch (error) { return null; }
+  }
+
+  async function lookupBarcodeOnServer(gtin) {
+    const response = await fetch(`/api/foods/barcode/${encodeURIComponent(gtin)}`);
+    const json = await readApiJson(response);
+    if (response.status === 401) throw new Error('יש להתחבר כדי לחפש מוצרים.');
+    if (!response.ok) {
+      const error = new Error(json?.error || `HTTP ${response.status}`);
+      error.status = response.status;
+      throw error;
+    }
+    return json;
+  }
+
+  /** Loads the user's personal food library once per session so search can reuse it. */
+  async function loadPersonalFoodLibrary(force = false) {
+    if ((state.personalFoodsLoaded && !force) || !window.FitPulseFirebase?.currentUid?.()) return;
+    state.personalFoodsLoaded = true;
+    try {
+      const response = await fetch('/api/foods/personal');
+      if (!response.ok) {
+        state.personalFoodsLoaded = false;
+        return;
+      }
+      const json = await readApiJson(response);
+      (json?.foods || []).forEach(record => {
+        if (record?.id && record.name) cacheLocalFood(diaryFoodFromRecord(record, 'pf', record.id));
+      });
+      if (state.activeTab === 'tab-nutrition') renderNutrition();
+    } catch (error) {
+      state.personalFoodsLoaded = false;
+      console.warn('[FitPulse] personal food library not loaded:', error.message);
+    }
   }
 
   async function resolveScannedCode(rawValue) {
     const domain = window.FitPulseDomain || {};
-    const parsed = typeof domain.parseScanPayload === 'function'
-      ? domain.parseScanPayload(rawValue)
-      : { raw: String(rawValue || ''), barcode: String(rawValue || '').trim(), sourceUrl: '' };
+    const api = foodRecordApi();
+    const raw = String(rawValue || '').trim();
     const status = byId('barcodeScannerStatus');
-    if (!parsed.barcode) {
-      if (status) status.textContent = 'הסריקה לא זוהתה כברקוד או קישור קריא.';
+    const setStatus = text => { if (status) status.textContent = text; };
+    const sourceUrl = typeof domain.isHttpUrl === 'function' && domain.isHttpUrl(raw) ? raw : '';
+    const digits = typeof domain.extractBarcodeDigits === 'function' ? domain.extractBarcodeDigits(raw) : (/^\d{8,14}$/.test(raw) ? raw : '');
+    const bc = digits && api ? api.normalizeBarcode(digits) : null;
+
+    if (!raw) {
+      setStatus('הזינו ברקוד או סרקו מוצר.');
+      return;
+    }
+    if (!bc?.ok && !sourceUrl) {
+      setStatus(bc?.error || 'הסריקה לא זוהתה כברקוד או קישור קריא.');
       openBarcodeFoodEditor({
         title: 'הזנת מוצר חדש',
-        hint: 'הזינו ידנית את שם המוצר והערכים ל־100 גרם.',
-        source: 'manual'
+        hint: bc?.error ? `${bc.error} תקנו את הברקוד או השאירו אותו ריק.` : 'הזינו ידנית את שם המוצר והערכים ל־100 גרם.',
+        mode: 'save',
+        status: 'manual',
+        food: { barcode: /^\d{8,14}$/.test(raw) ? raw : '', source: 'manual' }
       });
       return;
     }
-    if (status) status.textContent = `מחפש את ${parsed.barcode} במאגר השיתופי…`;
-    openBarcodeFoodEditor({
-      loading: true,
-      title: 'בודק במאגר השיתופי',
-      hint: 'שולפים את המוצר מ־Firestore לפי מזהה הברקוד.'
-    });
-    try {
-      const existing = await window.FitPulseFirebase?.getFoodByBarcode?.(parsed.barcode);
-      const localExisting = firestoreFoodToLocal(existing);
-      if (localExisting) {
-        if (status) status.textContent = `${localExisting.name} נמצא במאגר השיתופי.`;
-        openBarcodeFoodEditor({
-          title: 'מוצר קיים במאגר',
-          hint: 'המוצר כבר במאגר השיתופי. אשרו כדי להוסיף ליומן הארוחות בלבד.',
-          exists: true,
-          source: existing.source || 'scraped',
-          barcode: localExisting.barcode,
-          name: localExisting.name,
-          brand: localExisting.brand,
-          calories: localExisting.calories,
-          protein: localExisting.protein,
-          carbs: localExisting.carbs,
-          fats: localExisting.fat,
-          saturatedFats: localExisting.saturatedFats,
-          transFats: localExisting.transFats,
-          sodium: localExisting.sodium,
-          potassium: localExisting.potassium,
-          calcium: localExisting.calcium,
-          iron: localExisting.iron,
-          vitaminC: localExisting.vitaminC,
-          omega3: localExisting.omega3,
-          omega6: localExisting.omega6,
-          grams: 100
-        });
-        return;
-      }
 
-      if (parsed.sourceUrl) {
-        if (status) status.textContent = 'המוצר חדש. מחלץ ערכים תזונתיים מהקישור…';
-        const scraped = await scrapeNutritionFromUrl(parsed.sourceUrl);
-        if (scraped) {
-          openBarcodeFoodEditor({
-            title: 'אישור מהיר אחרי חילוץ',
-            hint: 'הערכים חולצו אוטומטית. אשרו או תקנו לפני שמירה למאגר השיתופי.',
-            source: 'scraped',
-            barcode: parsed.barcode,
-            name: scraped.name,
-            brand: scraped.brand,
-            calories: scraped.calories,
-            protein: scraped.protein,
-            carbs: scraped.carbs,
-            fats: scraped.fats,
-            saturatedFats: scraped.saturatedFats,
-            transFats: scraped.transFats,
-            sodium: scraped.sodium,
-            potassium: scraped.potassium,
-            calcium: scraped.calcium,
-            iron: scraped.iron,
-            vitaminC: scraped.vitaminC,
-            omega3: scraped.omega3,
-            omega6: scraped.omega6
-          });
-          if (status) status.textContent = 'החילוץ הצליח. ממתינים לאישור.';
-          return;
-        }
+    let lookup = null;
+    let lookupError = null;
+    if (bc?.ok) {
+      setStatus(`מחפש את ${bc.gtin}…`);
+      openBarcodeFoodEditor({ loading: true, loadingText: 'בודק במאגר המאושר, במאגר האישי ובמאגרים חיצוניים…', title: 'מחפש מוצר' });
+      try {
+        lookup = await lookupBarcodeOnServer(bc.gtin);
+      } catch (error) {
+        lookupError = error;
+        console.error('Barcode lookup failed.', error);
       }
-
-      if (/^\d{8,14}$/.test(parsed.barcode)) {
-        if (status) status.textContent = 'לא נמצא במאגר. מנסה לחלץ ממאגר חיצוני…';
-        const offFood = await lookupOpenFoodFacts(parsed.barcode).catch(() => null);
-        if (offFood) {
-          openBarcodeFoodEditor({
-            title: 'אישור מהיר אחרי חילוץ',
-            hint: 'חולצו ערכים ממקור חיצוני. אשרו כדי לשמור במאגר השיתופי ולהוסיף ליומן.',
-            source: 'scraped',
-            barcode: parsed.barcode,
-            name: offFood.name,
-            brand: Array.isArray(offFood.tags) ? String(offFood.tags[0] || '') : '',
-            calories: offFood.calories,
-            protein: offFood.protein,
-            carbs: offFood.carbs,
-            fats: offFood.fat,
-            saturatedFats: offFood.saturatedFats,
-            transFats: offFood.transFats,
-            sodium: offFood.micronutrients?.sodium,
-            potassium: offFood.micronutrients?.potassium,
-            calcium: offFood.micronutrients?.calcium,
-            iron: offFood.micronutrients?.iron,
-            vitaminC: offFood.micronutrients?.vitaminC,
-            omega3: offFood.fattyAcids?.omega3,
-            omega6: offFood.fattyAcids?.omega6,
-            saturatedFats: offFood.saturatedFats,
-            transFats: offFood.transFats,
-            sodium: offFood.micronutrients?.sodium,
-            potassium: offFood.micronutrients?.potassium,
-            calcium: offFood.micronutrients?.calcium,
-            iron: offFood.micronutrients?.iron,
-            vitaminC: offFood.micronutrients?.vitaminC,
-            omega3: offFood.fattyAcids?.omega3,
-            omega6: offFood.fattyAcids?.omega6
-          });
-          return;
-        }
-      }
-
-      if (status) status.textContent = 'המוצר אינו במאגר. נדרשת הזנה ידנית.';
-      openBarcodeFoodEditor({
-        title: 'הזנת מוצר חדש',
-        hint: 'החילוץ האוטומטי לא הצליח או שאין קישור קריא. הזינו את הערכים ל־100 גרם.',
-        source: 'manual',
-        barcode: parsed.barcode
-      });
-    } catch (error) {
-      console.error('Barcode catalog lookup failed.', error);
-      if (status) status.textContent = 'שגיאה בחיפוש במאגר. ניתן להזין ידנית.';
-      openBarcodeFoodEditor({
-        title: 'הזנת מוצר חדש',
-        hint: 'לא ניתן היה לבדוק את Firestore. הזינו ידנית את פרטי המוצר.',
-        source: 'manual',
-        barcode: parsed.barcode
-      });
     }
+
+    if (lookup && (lookup.status === 'catalog' || lookup.status === 'personal')) {
+      const isCatalog = lookup.status === 'catalog';
+      setStatus(`${lookup.food.name} נמצא ${isCatalog ? 'במאגר המאושר' : 'במאגר האישי שלך'}.`);
+      openBarcodeFoodEditor({
+        title: lookup.food.name,
+        eyebrow: isCatalog ? 'מאגר מזון מאושר' : 'המאגר האישי שלך',
+        hint: 'הערכים ל־100 גרם. בחרו כמות והוסיפו ליומן.',
+        mode: 'log',
+        status: lookup.status,
+        food: lookup.food
+      });
+      return;
+    }
+
+    if (lookup && lookup.status === 'external' && lookup.food) {
+      const sourceName = lookup.source === 'usda' ? 'USDA FoodData Central' : 'Open Food Facts';
+      setStatus(`נמצא ב־${sourceName}. בדקו את הערכים לפני שמירה.`);
+      openBarcodeFoodEditor({
+        title: lookup.complete ? 'אישור מוצר ממאגר חיצוני' : 'השלמת נתוני מוצר',
+        eyebrow: sourceName,
+        hint: lookup.complete
+          ? 'הנתונים נשלפו ממאגר קהילתי/ציבורי. השוו לתווית ותקנו לפי הצורך.'
+          : 'המאגר החיצוני החזיר נתונים חלקיים. השלימו את הערכים החסרים לפי התווית.',
+        mode: 'save',
+        status: 'external',
+        lockBarcode: true,
+        food: lookup.food,
+        warnings: lookup.warnings || []
+      });
+      return;
+    }
+
+    if (sourceUrl) {
+      setStatus('מחלץ ערכים תזונתיים מהקישור…');
+      try {
+        const scraped = await scrapeNutritionFromUrl(sourceUrl);
+        if (scraped) {
+          setStatus('החילוץ הצליח. ממתינים לאישור.');
+          openBarcodeFoodEditor({
+            title: 'אישור מהיר אחרי חילוץ',
+            eyebrow: 'חולץ מקישור המוצר',
+            hint: 'הערכים חולצו אוטומטית מדף המוצר. בדקו או תקנו לפני שמירה.',
+            mode: 'save',
+            status: 'external',
+            food: {
+              barcode: bc?.ok ? bc.gtin : '',
+              name: scraped.name,
+              brand: scraped.brand,
+              macrosPer100g: { calories: scraped.calories, protein: scraped.protein, carbs: scraped.carbs, fats: scraped.fats, saturatedFats: scraped.saturatedFats, transFats: scraped.transFats },
+              micronutrients: { sodium: scraped.sodium, potassium: scraped.potassium, calcium: scraped.calcium, iron: scraped.iron, vitaminC: scraped.vitaminC },
+              fattyAcids: { omega3: scraped.omega3, omega6: scraped.omega6 },
+              source: 'scraped',
+              sourceUrl
+            }
+          });
+          return;
+        }
+      } catch (error) {
+        console.warn('Product page could not be parsed.', error);
+      }
+    }
+
+    const externalDown = lookupError || (lookup?.externalErrors || []).length;
+    const hint = lookupError
+      ? `החיפוש נכשל (${lookupError.message}). ניתן להזין את המוצר ידנית.`
+      : externalDown
+        ? 'המאגרים החיצוניים לא הגיבו כרגע. הזינו את הערכים מהתווית, או נסו שוב מאוחר יותר.'
+        : 'המוצר לא נמצא באף מאגר. הזינו את הערכים ל־100 גרם מהתווית.';
+    setStatus(lookupError ? 'החיפוש נכשל. נדרשת הזנה ידנית.' : 'המוצר לא נמצא. נדרשת הזנה ידנית.');
+    openBarcodeFoodEditor({
+      title: 'הזנת מוצר חדש',
+      eyebrow: 'הזנה ידנית',
+      hint,
+      mode: 'save',
+      status: 'manual',
+      lockBarcode: Boolean(bc?.ok),
+      food: { barcode: bc?.ok ? bc.gtin : '', source: 'manual', sourceUrl }
+    });
   }
 
   async function submitBarcodeFoodEditor(event) {
     event.preventDefault();
-    const domain = window.FitPulseDomain || {};
-    const alreadyInCatalog = byId('barcodeFoodEditorForm')?.dataset.exists === '1';
-    const input = {
-      barcode: byId('barcodeFoodCodeField')?.value,
-      name: byId('barcodeFoodNameField')?.value,
-      brand: byId('barcodeFoodBrandField')?.value,
-      servingSize: '100g',
-      source: byId('barcodeFoodSourceField')?.value || 'manual',
-      gramsToLog: byId('barcodeFoodGramsField')?.value,
-      macrosPer100g: {
-        calories: byId('barcodeFoodCaloriesField')?.value,
-        protein: byId('barcodeFoodProteinField')?.value,
-        carbs: byId('barcodeFoodCarbsField')?.value,
-        fats: byId('barcodeFoodFatsField')?.value,
-        saturatedFats: byId('barcodeFoodSaturatedFatsField')?.value,
-        transFats: byId('barcodeFoodTransFatsField')?.value
-      },
-      micronutrients: {
-        sodium: byId('barcodeFoodSodiumField')?.value,
-        potassium: byId('barcodeFoodPotassiumField')?.value,
-        calcium: byId('barcodeFoodCalciumField')?.value,
-        iron: byId('barcodeFoodIronField')?.value,
-        vitaminC: byId('barcodeFoodVitaminCField')?.value
-      },
-      fattyAcids: {
-        omega3: byId('barcodeFoodOmega3Field')?.value,
-        omega6: byId('barcodeFoodOmega6Field')?.value
-      }
-    };
-    const validated = typeof domain.validateCrowdsourcedFoodInput === 'function'
-      ? domain.validateCrowdsourcedFoodInput(input)
-      : { ok: false, error: 'ולידציה לא זמינה.' };
-    if (!validated.ok) {
-      setBarcodeEditorError(validated.error);
+    const editor = state.barcodeEditor || { mode: 'save', status: 'manual', food: {} };
+    const api = foodRecordApi();
+    const grams = Number(byId('barcodeFoodGramsField')?.value);
+    if (!Number.isFinite(grams) || grams <= 0 || grams > 10000) {
+      setBarcodeEditorError('כמות הגרמים חייבת להיות בין 1 ל־10,000.');
       return;
     }
-    const grams = Number(input.gramsToLog) || 100;
+    const finish = (message, type) => {
+      closeBarcodeFoodEditor();
+      stopBarcodeScanner();
+      if (byId('barcodeScannerDialog')) byId('barcodeScannerDialog').hidden = true;
+      setTab('tab-nutrition');
+      if (message) showToast(message, type || 'success', 5000);
+    };
+
+    if (editor.mode === 'log') {
+      const record = editor.food || {};
+      const kind = editor.status === 'catalog' ? 'fc' : 'pf';
+      const food = diaryFoodFromRecord(record, kind, record.id || record.barcode);
+      cacheLocalFood(food);
+      if (!addFoodToLog(food, grams)) {
+        setBarcodeEditorError('ההוספה ליומן נכשלה.');
+        return;
+      }
+      finish(`${record.name} נוסף ליומן.`);
+      return;
+    }
+
+    if (!api) {
+      setBarcodeEditorError('רכיב האימות לא נטען. רעננו את הדף.');
+      return;
+    }
+    const checked = api.validateFoodRecord(readBarcodeEditorRecord());
+    if (!checked.ok) {
+      setBarcodeEditorError(checked.error);
+      return;
+    }
+    if (checked.warnings.length && !editor.warningsConfirmed) {
+      renderFoodWarnings('barcodeFoodWarnings', checked.warnings);
+      editor.warningsConfirmed = true;
+      setBarcodeEditorError('יש אי-התאמה בנתונים. בדקו את התווית ולחצו שוב כדי לשמור בכל זאת.');
+      return;
+    }
+
     const saveBtn = byId('barcodeFoodSaveBtn');
+    const originalText = saveBtn?.textContent;
     if (saveBtn) {
       saveBtn.disabled = true;
       saveBtn.textContent = 'שומר…';
     }
     try {
-      const result = await window.FitPulseFirebase?.createCrowdsourcedFoodAndLog?.(
-        validated.food,
-        grams,
-        state.currentDate
-      );
-      if (!result?.food) throw new Error('לא ניתן לשמור את המוצר ואת הארוחה.');
-      const food = firestoreFoodToLocal(result.food) || {
-        id: validated.food.barcode,
-        barcode: validated.food.barcode,
-        name: validated.food.name,
-        brand: validated.food.brand,
-        category: 'scanned',
-        categoryName: 'מאגר מזון שיתופי',
-        defaultGrams: 100,
-        unitName: '100g',
-        calories: validated.food.macrosPer100g.calories,
-        protein: validated.food.macrosPer100g.protein,
-        carbs: validated.food.macrosPer100g.carbs,
-        fat: validated.food.macrosPer100g.fats,
-        icon: '📦',
-        source: validated.food.source === 'manual'
-          ? 'Crowdsourced Food Database (manual)'
-          : 'Crowdsourced Food Database (scraped)'
-      };
-      cacheLocalFood(food);
-      if (!addFoodToLog(food, grams, { source: food.source, skipCloudPersistence: true })) {
-        setBarcodeEditorError('המוצר נשמר במאגר, אך ההוספה ליומן נכשלה.');
+      let saved = null;
+      let kind = 'pf';
+      let message = '';
+      let messageType = 'success';
+      try {
+        const response = await fetch('/api/foods/personal', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ food: checked.food, submitForReview: true })
+        });
+        const json = await readApiJson(response);
+        if (response.status === 201) {
+          saved = json.personalFood;
+          message = json.request?.created
+            ? 'המוצר נשמר במאגר האישי ונשלח לאישור מנהל.'
+            : 'המוצר נשמר במאגר האישי שלך.';
+        } else if (response.status === 409 && json?.food) {
+          saved = json.food;
+          kind = json.code === 'in_catalog' ? 'fc' : 'pf';
+          message = json.error;
+        } else if (response.status === 400) {
+          setBarcodeEditorError(json?.error || 'הנתונים אינם תקינים.');
+          return;
+        } else {
+          throw new Error(json?.error || `HTTP ${response.status}`);
+        }
+      } catch (error) {
+        // Server or Firestore unreachable: the meal is still logged locally.
+        console.warn('Could not save to the personal food library.', error);
+        message = `לא ניתן היה לשמור במאגר האישי כרגע (${error.message}). הארוחה נוספה ליומן בלבד.`;
+        messageType = 'warning';
+      }
+      const record = saved || checked.food;
+      const food = diaryFoodFromRecord(record, kind, saved?.id || record.barcode || `local${Date.now()}`);
+      if (saved) cacheLocalFood(food);
+      if (!addFoodToLog(food, grams)) {
+        setBarcodeEditorError('המוצר נשמר, אך ההוספה ליומן נכשלה.');
         return;
       }
-      closeBarcodeFoodEditor();
-      stopBarcodeScanner();
-      if (byId('barcodeScannerDialog')) byId('barcodeScannerDialog').hidden = true;
-      setTab('tab-nutrition');
-    } catch (error) {
-      console.error('Could not save crowdsourced food.', error);
-      setBarcodeEditorError(error.message || 'שמירת המוצר נכשלה.');
+      finish(message, messageType);
     } finally {
       if (saveBtn) {
         saveBtn.disabled = false;
-        saveBtn.textContent = alreadyInCatalog ? 'הוספה ליומן הארוחות' : 'אישור, שמירה למאגר והוספה ליומן';
+        saveBtn.textContent = originalText || 'שמירה במאגר האישי והוספה ליומן';
       }
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Manager: food approval queue (foodRequests)
+  // ---------------------------------------------------------------------------
+  const FOOD_REVIEW_NUMERIC = {
+    calories: ['macrosPer100g', 'calories'], protein: ['macrosPer100g', 'protein'], carbs: ['macrosPer100g', 'carbs'],
+    fats: ['macrosPer100g', 'fats'], saturatedFats: ['macrosPer100g', 'saturatedFats'], transFats: ['macrosPer100g', 'transFats'],
+    sodium: ['micronutrients', 'sodium'], potassium: ['micronutrients', 'potassium'], calcium: ['micronutrients', 'calcium'],
+    iron: ['micronutrients', 'iron'], vitaminC: ['micronutrients', 'vitaminC'],
+    omega3: ['fattyAcids', 'omega3'], omega6: ['fattyAcids', 'omega6']
+  };
+
+  function formatRequestDate(value) {
+    const date = value ? new Date(value) : null;
+    if (!date || Number.isNaN(date.getTime())) return '—';
+    return `${date.toLocaleDateString('he-IL')} ${date.toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })}`;
+  }
+
+  async function renderManagerFoodRequests() {
+    const tbody = byId('managerFoodRequestsRows');
+    if (!tbody || !isManagerRole()) return;
+    const filter = byId('managerFoodRequestStatusFilter')?.value || 'pending';
+    const statusEl = byId('managerFoodRequestsStatus');
+    const wrapper = byId('managerFoodRequestsTableWrapper');
+    const badge = byId('managerFoodRequestsBadge');
+    const setStatus = text => {
+      if (!statusEl) return;
+      statusEl.hidden = !text;
+      statusEl.textContent = text || '';
+    };
+    setStatus('טוען בקשות…');
+    let requests = [];
+    try {
+      const response = await fetch(`/api/food-requests?status=${encodeURIComponent(filter)}`);
+      const json = await readApiJson(response);
+      if (!response.ok) throw new Error(json?.error || `HTTP ${response.status}`);
+      requests = json.requests || [];
+    } catch (error) {
+      console.warn('[AppManager] food requests not loaded:', error.message);
+      setStatus(`לא ניתן לטעון את הבקשות: ${error.message}`);
+      if (wrapper) wrapper.hidden = true;
+      return;
+    }
+    state.foodRequests = requests;
+    if (badge) {
+      const label = { pending: 'ממתינים', approved: 'אושרו', rejected: 'נדחו' }[filter] || '';
+      badge.textContent = `${requests.length} ${label}`;
+    }
+    tbody.replaceChildren();
+    if (!requests.length) {
+      setStatus(filter === 'pending' ? '✓ אין מוצרים הממתינים לאישור.' : 'אין בקשות בסטטוס זה.');
+      if (wrapper) wrapper.hidden = true;
+      return;
+    }
+    setStatus('');
+    if (wrapper) wrapper.hidden = false;
+    requests.forEach(request => {
+      const product = request.product || {};
+      const m = product.macrosPer100g || {};
+      const tr = createElement('tr', '');
+      const tdProduct = createElement('td', '');
+      const nameWrap = createElement('div', 'food-request-product');
+      if (/^https:\/\//i.test(product.imageUrl || '')) {
+        const img = document.createElement('img');
+        img.src = product.imageUrl;
+        img.alt = '';
+        img.loading = 'lazy';
+        img.referrerPolicy = 'no-referrer';
+        img.className = 'food-request-thumb';
+        nameWrap.append(img);
+      }
+      const nameText = createElement('div', '');
+      nameText.append(createElement('strong', '', product.name || '—'));
+      if (product.brand) nameText.append(createElement('div', 'timeline-sub', product.brand));
+      nameWrap.append(nameText);
+      tdProduct.append(nameWrap);
+      const tdBarcode = createElement('td', 'timeline-sub', product.barcode || 'ללא ברקוד');
+      tdBarcode.dir = 'ltr';
+      const tdMacros = createElement('td', 'timeline-sub', `${m.calories ?? '—'} · ${m.protein ?? '—'} · ${m.carbs ?? '—'} · ${m.fats ?? '—'}`);
+      const tdSource = createElement('td', 'timeline-sub', FOOD_SOURCE_LABELS[product.source] || product.source || '—');
+      const tdRequester = createElement('td', 'timeline-sub', request.requesterName || request.requesterEmail || request.requestedBy || '—');
+      if (request.requesterName && request.requesterEmail) tdRequester.title = request.requesterEmail;
+      const tdDate = createElement('td', 'timeline-sub', formatRequestDate(request.createdAt));
+      const tdActions = createElement('td', '');
+      if (request.status === 'pending') {
+        const reviewBtn = createElement('button', 'btn-approve-user', 'בדיקה ואישור');
+        reviewBtn.type = 'button';
+        reviewBtn.addEventListener('click', () => openFoodRequestReview(request));
+        tdActions.append(reviewBtn);
+      } else {
+        const viewBtn = createElement('button', 'btn-action-secondary', request.status === 'approved' ? '✓ אושר · צפייה' : '✕ נדחה · צפייה');
+        viewBtn.type = 'button';
+        viewBtn.addEventListener('click', () => openFoodRequestReview(request));
+        tdActions.append(viewBtn);
+        if (request.reviewNote) tdActions.append(createElement('div', 'timeline-sub', request.reviewNote));
+      }
+      tr.append(tdProduct, tdBarcode, tdMacros, tdSource, tdRequester, tdDate, tdActions);
+      tbody.append(tr);
+    });
+  }
+
+  function setFoodReviewError(message) {
+    const el = byId('foodRequestReviewError');
+    if (!el) return;
+    el.hidden = !message;
+    el.textContent = message || '';
+  }
+
+  function openFoodRequestReview(request) {
+    const dialog = byId('foodRequestReviewDialog');
+    const form = byId('foodRequestReviewForm');
+    if (!dialog || !form) return;
+    state.reviewingFoodRequest = request;
+    const product = request.product || {};
+    const pending = request.status === 'pending';
+    const set = (name, value) => { if (form.elements[name]) form.elements[name].value = value === null || value === undefined ? '' : String(value); };
+    ['barcode', 'name', 'brand', 'servingSize', 'servingGrams', 'fiber', 'sugar'].forEach(key => set(key, product[key]));
+    Object.entries(FOOD_REVIEW_NUMERIC).forEach(([name, [group, key]]) => set(name, (product[group] || {})[key]));
+    set('note', request.reviewNote || '');
+    Array.from(form.elements).forEach(el => { if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') el.readOnly = !pending; });
+    if (byId('foodRequestReviewActions')) byId('foodRequestReviewActions').hidden = !pending;
+    if (byId('foodRequestReviewEyebrow')) {
+      byId('foodRequestReviewEyebrow').textContent = pending ? 'בקשת מוצר · ממתינה' : (request.status === 'approved' ? 'בקשת מוצר · אושרה' : 'בקשת מוצר · נדחתה');
+    }
+    const sourceLabel = FOOD_SOURCE_LABELS[product.source] || product.source || '—';
+    const decided = pending ? '' : ` · הוחלט ${formatRequestDate(request.reviewedAt)}`;
+    if (byId('foodRequestReviewMeta')) {
+      byId('foodRequestReviewMeta').textContent = `נשלח ע״י ${request.requesterName || request.requestedBy}${request.requesterEmail ? ` (${request.requesterEmail})` : ''} · ${formatRequestDate(request.createdAt)} · מקור: ${sourceLabel}${product.sourceUrl ? ` · ${product.sourceUrl}` : ''}${decided}`;
+    }
+    const api = foodRecordApi();
+    const check = api ? api.validateFoodRecord(product) : { ok: true, warnings: [] };
+    renderFoodWarnings('foodRequestReviewWarnings', check.ok ? check.warnings : [check.error]);
+    setFoodReviewError('');
+    dialog.hidden = false;
+  }
+
+  function readFoodRequestReviewForm() {
+    const form = byId('foodRequestReviewForm');
+    const original = state.reviewingFoodRequest?.product || {};
+    const value = name => form?.elements[name]?.value ?? '';
+    const record = {
+      barcode: value('barcode').trim() || null,
+      name: value('name'),
+      brand: value('brand'),
+      servingSize: value('servingSize'),
+      servingGrams: value('servingGrams'),
+      fiber: value('fiber'),
+      sugar: value('sugar'),
+      source: original.source,
+      sourceId: original.sourceId,
+      sourceUrl: original.sourceUrl,
+      imageUrl: original.imageUrl,
+      macrosPer100g: {},
+      micronutrients: {},
+      fattyAcids: {}
+    };
+    Object.entries(FOOD_REVIEW_NUMERIC).forEach(([name, [group, key]]) => { record[group][key] = value(name); });
+    return record;
+  }
+
+  async function decideFoodRequest(decision) {
+    const request = state.reviewingFoodRequest;
+    if (!request || request.status !== 'pending') return;
+    const note = byId('foodRequestReviewForm')?.elements.note?.value || '';
+    const body = { note };
+    if (decision === 'approve') {
+      const api = foodRecordApi();
+      const checked = api ? api.validateFoodRecord(readFoodRequestReviewForm()) : { ok: false, error: 'רכיב האימות לא נטען.' };
+      if (!checked.ok) {
+        setFoodReviewError(checked.error);
+        return;
+      }
+      body.product = checked.food;
+    } else if (!confirm(`לדחות את "${request.product?.name || 'המוצר'}"? המוצר יישאר במאגר האישי של המשתמש.`)) {
+      return;
+    }
+    const buttons = [byId('foodRequestApproveBtn'), byId('foodRequestRejectBtn')];
+    buttons.forEach(btn => { if (btn) btn.disabled = true; });
+    try {
+      const response = await fetch(`/api/food-requests/${encodeURIComponent(request.id)}/${decision}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+      const json = await readApiJson(response);
+      if (!response.ok) throw new Error(json?.error || `HTTP ${response.status}`);
+      byId('foodRequestReviewDialog').hidden = true;
+      showToast(decision === 'approve'
+        ? `✓ "${json.food?.name || request.product?.name}" נוסף למאגר המאושר${json.replacedExisting ? ' (עדכן פריט קיים)' : ''}.`
+        : 'הבקשה נדחתה.', 'success', 4000);
+      renderManagerFoodRequests();
+    } catch (error) {
+      setFoodReviewError(`הפעולה נכשלה: ${error.message}`);
+    } finally {
+      buttons.forEach(btn => { if (btn) btn.disabled = false; });
     }
   }
 
@@ -7706,6 +8069,7 @@
 
   async function renderAppManager() {
     if (!isManagerRole()) return;
+    renderManagerFoodRequests();
 
     let systemData = null;
     const startTime = performance.now();
@@ -8230,6 +8594,7 @@
       const dialog = byId('barcodeScannerDialog');
       if (dialog) dialog.hidden = false;
       if (byId('barcodeScannerStatus')) byId('barcodeScannerStatus').textContent = 'המצלמה עדיין לא הופעלה.';
+      loadPersonalFoodLibrary();
     });
     byId('voiceNutritionBtn')?.addEventListener('click', startVoiceNutritionRecording);
     byId('voiceNutritionStopBtn')?.addEventListener('click', stopVoiceNutritionRecording);
@@ -8265,12 +8630,28 @@
       stopBarcodeScanner();
       openBarcodeFoodEditor({
         title: 'הזנת מוצר חדש',
-        hint: 'הזינו ידנית את שם המוצר והערכים ל־100 גרם.',
-        source: 'manual'
+        eyebrow: 'הזנה ידנית',
+        hint: 'הזינו את שם המוצר והערכים ל־100 גרם מהתווית. הברקוד אופציונלי.',
+        mode: 'save',
+        status: 'manual',
+        food: { source: 'manual' }
       });
     });
     byId('barcodeFoodEditorForm')?.addEventListener('submit', submitBarcodeFoodEditor);
     byId('closeBarcodeFoodEditorBtn')?.addEventListener('click', closeBarcodeFoodEditor);
+    byId('barcodeFoodEditorForm')?.addEventListener('input', event => {
+      if (state.barcodeEditor) state.barcodeEditor.warningsConfirmed = false;
+      if (event.target?.id !== 'barcodeFoodGramsField') updateBarcodePerServing();
+    });
+    byId('barcodeFoodOneServingBtn')?.addEventListener('click', () => {
+      const grams = Number(byId('barcodeFoodServingGramsField')?.value);
+      if (grams > 0) setInputValue('barcodeFoodGramsField', Math.round(grams));
+    });
+    byId('managerFoodRequestStatusFilter')?.addEventListener('change', renderManagerFoodRequests);
+    byId('managerFoodRequestsRefreshBtn')?.addEventListener('click', renderManagerFoodRequests);
+    byId('closeFoodRequestReviewBtn')?.addEventListener('click', () => { byId('foodRequestReviewDialog').hidden = true; });
+    byId('foodRequestApproveBtn')?.addEventListener('click', () => decideFoodRequest('approve'));
+    byId('foodRequestRejectBtn')?.addEventListener('click', () => decideFoodRequest('reject'));
 
     // Quick Hub buttons for Nutrition (Meal Ideas & Dining Out)
     document.querySelectorAll('#nutritionQuickHub .quick-hub-btn[data-filter]').forEach(btn => {

@@ -1436,85 +1436,9 @@ const FitPulseFirebase = {
     }
   },
 
-  async createCrowdsourcedFoodAndLog(food, grams, logDate) {
-    if (!this.isConfigured || !this.db) {
-      throw new Error('Firestore אינו זמין. לא ניתן לשמור למאגר השיתופי.');
-    }
-    const uid = this.currentUid();
-    if (!uid) throw new Error('יש להתחבר כדי לתרום מוצר למאגר השיתופי.');
-    const barcode = String(food.barcode || '').trim();
-    if (!Number.isFinite(grams) || grams <= 0 || grams > 10000) {
-      throw new Error('כמות הגרמים אינה תקינה.');
-    }
-    const foodRef = this.db.collection('foods').doc(await this.foodDocumentId(barcode));
-    const logRef = this.db.collection('users').doc(uid).collection('foodLogs').doc();
-    const payload = {
-      barcode,
-      name: String(food.name || '').trim(),
-      brand: String(food.brand || '').trim(),
-      servingSize: String(food.servingSize || '100g').trim() || '100g',
-      macrosPer100g: {
-        calories: Number(food.macrosPer100g.calories),
-        protein: Number(food.macrosPer100g.protein),
-        carbs: Number(food.macrosPer100g.carbs),
-        fats: Number(food.macrosPer100g.fats),
-        saturatedFats: Number(food.macrosPer100g.saturatedFats),
-        transFats: Number(food.macrosPer100g.transFats)
-      },
-      micronutrients: {
-        sodium: Number(food.micronutrients.sodium),
-        potassium: Number(food.micronutrients.potassium),
-        calcium: Number(food.micronutrients.calcium),
-        iron: Number(food.micronutrients.iron),
-        vitaminC: Number(food.micronutrients.vitaminC)
-      },
-      fattyAcids: {
-        omega3: Number(food.fattyAcids.omega3),
-        omega6: Number(food.fattyAcids.omega6)
-      },
-      source: food.source === 'scraped' ? 'scraped' : 'manual',
-      createdAt: firebase.firestore.FieldValue.serverTimestamp(),
-      createdBy: uid
-    };
-    return this.db.runTransaction(async transaction => {
-      const snapshot = await transaction.get(foodRef);
-      const selectedFood = snapshot.exists
-        ? { id: snapshot.id, ...snapshot.data() }
-        : { id: foodRef.id, ...payload };
-      const macros = selectedFood.macrosPer100g || selectedFood;
-      const micros = selectedFood.micronutrients || {};
-      const fattyAcids = selectedFood.fattyAcids || {};
-      const multiplier = grams / 100;
-      transaction.set(logRef, {
-        foodLogId: logRef.id,
-        userId: uid,
-        logDate: String(logDate),
-        foodId: selectedFood.id,
-        name: selectedFood.name,
-        grams,
-        calories: Number(macros.calories) * multiplier,
-        protein: Number(macros.protein) * multiplier,
-        carbs: Number(macros.carbs) * multiplier,
-        fat: Number(macros.fats ?? macros.fat) * multiplier,
-        saturatedFats: Number(macros.saturatedFats || 0) * multiplier,
-        transFats: Number(macros.transFats || 0) * multiplier,
-        sodium: Number(micros.sodium || selectedFood.sodium || 0) * multiplier,
-        potassium: Number(micros.potassium || selectedFood.potassium || 0) * multiplier,
-        calcium: Number(micros.calcium || 0) * multiplier,
-        iron: Number(micros.iron || 0) * multiplier,
-        vitaminC: Number(micros.vitaminC || 0) * multiplier,
-        omega3: Number(fattyAcids.omega3 || selectedFood.omega3 || 0) * multiplier,
-        omega6: Number(fattyAcids.omega6 || selectedFood.omega6 || 0) * multiplier,
-        source: selectedFood.source || 'food catalog',
-        loggedAt: firebase.firestore.FieldValue.serverTimestamp()
-      });
-      if (!snapshot.exists) transaction.set(foodRef, payload);
-      return { food: selectedFood, created: !snapshot.exists };
-    }).catch(error => {
-      console.error('[FitPulse Firebase] Could not save shared food and meal:', error);
-      throw error;
-    });
-  },
+  // Barcode items are no longer written to foods/ from the browser. New products go
+  // through POST /api/foods/personal (personal library + pending foodRequests) and
+  // reach foods/ only when a manager approves them (see api/foodRoutes.js).
 
   async addPersonalFoodLog(entry) {
     if (!this.isConfigured || !this.db) return null;

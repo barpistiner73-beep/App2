@@ -1197,7 +1197,7 @@ input::placeholder { color: #77849b; }
 .scanner-status { min-height: 24px; color: #f3d987; font-size: .77rem; }
 .barcode-manual-row { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: end; margin: 12px 0; }
 .barcode-manual-row label, .barcode-food-form label, .coach-link-form label { display: grid; gap: 6px; color: var(--text-muted); font-size: .78rem; }
-.barcode-manual-row input, .barcode-food-form input, .coach-link-form input, .coach-link-form select, #coachConnectTraineeEmail {
+.barcode-manual-row input, .barcode-food-form input, .barcode-food-form textarea, .coach-link-form input, .coach-link-form select, #coachConnectTraineeEmail {
   width: 100%; padding: 9px 11px; border-radius: 10px; border: 1px solid var(--border);
   background: var(--surface-raised); color: inherit;
 }
@@ -3781,3 +3781,26 @@ input::placeholder { color: #77849b; }
     max-width: 100%;
   }
 }
+/* --- Barcode lookup + food approval queue --- */
+.fitpulse-toast.toast-warning { border-inline-start: 4px solid #f59e0b; }
+.food-lookup-info [hidden], .food-warning-list[hidden], .food-per-serving[hidden], .food-grams-row [hidden] { display: none !important; }
+.food-lookup-info { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px 0 8px; }
+.food-source-badge, .food-request-badge { display: inline-flex; align-items: center; padding: 3px 10px; border-radius: 999px; font-size: .75rem; font-weight: 600; background: rgba(148, 163, 184, .16); color: #cbd5e1; }
+.food-source-badge[data-source="catalog"] { background: rgba(16, 185, 129, .16); color: #34d399; }
+.food-source-badge[data-source="personal"] { background: rgba(99, 102, 241, .18); color: #a5b4fc; }
+.food-source-badge[data-source="openfoodfacts"], .food-source-badge[data-source="usda"], .food-source-badge[data-source="scraped"] { background: rgba(245, 158, 11, .16); color: #fbbf24; }
+.food-request-badge[data-status="pending"] { background: rgba(245, 158, 11, .16); color: #fbbf24; }
+.food-request-badge[data-status="approved"] { background: rgba(16, 185, 129, .16); color: #34d399; }
+.food-request-badge[data-status="rejected"] { background: rgba(239, 68, 68, .14); color: #fca5a5; }
+.food-source-link { font-size: .75rem; color: #93c5fd; text-decoration: underline; }
+.food-warning-list { margin: 0 0 8px; padding: 8px 14px; border-radius: 8px; background: rgba(245, 158, 11, .1); border: 1px solid rgba(245, 158, 11, .35); color: #fcd34d; font-size: .78rem; list-style: disc inside; }
+.food-per-serving { margin: 2px 0 6px; font-size: .8rem; color: #a5b4fc; }
+.food-micro-details { border: 1px solid var(--border, rgba(255, 255, 255, .12)); border-radius: 8px; padding: 6px 10px; }
+.food-micro-details summary { cursor: pointer; font-size: .8rem; color: #cbd5e1; padding: 4px 0; }
+.food-micro-details[open] summary { margin-bottom: 8px; }
+.food-grams-row { display: flex; align-items: flex-end; gap: 10px; }
+.food-grams-row label { flex: 1; }
+.barcode-food-form input[readonly] { opacity: .75; }
+.food-request-product { display: flex; align-items: center; gap: 8px; }
+.food-request-thumb { width: 36px; height: 36px; object-fit: cover; border-radius: 6px; background: #0f172a; }
+.manager-food-requests-section .manager-user-filters { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }

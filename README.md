@@ -1,23 +1,45 @@
 # App2
 
-## Barcode food logging
+## Barcode food logging and food approval
 
-The nutrition scanner checks the signed-in user's shared Firestore `foods`
-catalog first. EAN/UPC values use the scanned value as the document ID. A
-scanned HTTPS product URL is retained in the document's `barcode` field and
-mapped to a deterministic `url_<sha256>` document ID because `/` is not valid
-inside a Firestore document ID. URL parsing reads only accessible product
-JSON/JSON-LD that explicitly declares values per 100 g; inaccessible or
-incomplete pages fall back to manual entry. Product validation and confirmation
-precede an atomic transaction that creates the shared food (if not already
-present) and appends the selected quantity to
-`users/{uid}/foodLogs/{foodLogId}`.
+Three Firestore collections keep personal, pending and approved foods apart:
 
-Shared catalog records store per-100 g macros (including saturated and trans
-fats), micronutrients (sodium, potassium, calcium, iron, and vitamin C), and
-omega-3/omega-6 values. A food log stores quantity-scaled nutrients privately
-under its owner. Detailed nutrient values can be entered as zero when unknown;
-macro totals and nutrient ranges are validated before writing.
+| Collection | Who writes | What it holds |
+| --- | --- | --- |
+| `foods/{barcode}` | managers only | the central catalog: admin-approved items (plus the Israeli catalog) |
+| `users/{uid}/personalFoods/{barcode or m_<id>}` | the owner | items the user scanned or entered that are not (yet) approved; usable in the diary at once |
+| `foodRequests/{personalFoodId}_{uid}` | user creates (`pending`), manager decides | the approval queue: product, normalized barcode, nutrition, source, requester, timestamps |
+
+All three store the same per-100 g record (`src/foodRecord.js`, mirrored by
+`isValidFoodRecordCore` in `firestore.rules`): name, brand, barcode (GTIN-8/13/14,
+UPC-A stored with a leading 0), serving size/grams, macros, micronutrients,
+omega-3/6, fiber, sugar, source (`openfoodfacts` / `usda` / `manual` / `scraped`).
+
+Lookup (`GET /api/foods/barcode/:code`, signed-in users) normalizes the barcode,
+then tries the central catalog, then the user's personal library, then Open Food
+Facts, then USDA FoodData Central (branded foods by GTIN). External calls run on
+the API server with a 6 s timeout and an in-memory cache; outages are reported
+back and the app falls back to manual entry. Saving (`POST /api/foods/personal`)
+writes the personal copy and a `pending` request in one batch. Managers review
+the queue in the App Manager tab (`GET /api/food-requests`, `POST
+/api/food-requests/:id/approve|reject`). Approval writes `foods/{barcode}` and
+marks the request approved in one batch; rejection only marks the request, and
+the user's personal copy stays.
+
+The API has no service account: the food routes forward the caller's own
+Firebase ID token to the Firestore REST API, so `firestore.rules` are enforced on
+top of the server's own role checks (`requireUser` / `requireManager`).
+
+Environment (Render): `USDA_API_KEY` (free key from api.data.gov; without it the
+shared `DEMO_KEY` is used, which is heavily rate limited). Optional:
+`EXTERNAL_FOOD_TIMEOUT_MS` (default 6000), `BARCODE_LOOKUPS_PER_MINUTE` (default 30).
+
+Tests: `npm test` includes `test/verify_barcode_food_lookup.js`. Rules and the
+full API flow run against the emulator (needs Java):
+
+    npm i --no-save firebase-tools @firebase/rules-unit-testing firebase
+    npx firebase emulators:exec --project demo-check --only firestore "node test/firestore-rules/food-rules.test.mjs firestore.rules"
+    npx firebase emulators:exec --project demo-check --only firestore "node test/firestore-rules/food-api.e2e.js"
 
 ## Coach connections and consent
 

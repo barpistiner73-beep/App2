@@ -658,8 +658,137 @@ service cloud.firestore {
         (barcode.matches('^https://.*') && foodId.matches('^url_[0-9a-f]{64}$'));
     }
 
-    function isValidFoodDoc(data) {
-      return isValidCatalogFoodDoc(data) || isValidCrowdsourcedFoodDoc(data);
+    // 10b. Normalized food record (src/foodRecord.js validateFoodRecord mirrors this).
+    // Used by users/{uid}/personalFoods, foodRequests.product and admin-approved foods.
+    // Values are per 100 g; calorie/macro consistency is a UI warning, not a rule.
+    function foodRecordFields() {
+      return ['barcode', 'name', 'brand', 'servingSize', 'servingGrams', 'macrosPer100g',
+              'micronutrients', 'fattyAcids', 'fiber', 'sugar', 'source', 'sourceId',
+              'sourceUrl', 'imageUrl'];
+    }
+
+    function isValidFoodMacros100(m) {
+      return m is map &&
+        m.keys().hasAll(['calories', 'protein', 'carbs', 'fats', 'saturatedFats', 'transFats']) &&
+        m.keys().hasOnly(['calories', 'protein', 'carbs', 'fats', 'saturatedFats', 'transFats']) &&
+        m.calories is number && m.calories >= 0 && m.calories <= 1500 &&
+        m.protein is number && m.protein >= 0 && m.protein <= 100 &&
+        m.carbs is number && m.carbs >= 0 && m.carbs <= 100 &&
+        m.fats is number && m.fats >= 0 && m.fats <= 100 &&
+        m.saturatedFats is number && m.saturatedFats >= 0 &&
+        m.transFats is number && m.transFats >= 0 &&
+        m.saturatedFats + m.transFats <= m.fats &&
+        m.protein + m.carbs + m.fats <= 101;
+    }
+
+    function isOptionalPer100(v) {
+      return v == null || (v is number && v >= 0 && v <= 100);
+    }
+
+    function isHttpsOrEmpty(v) {
+      return v is string && v.size() <= 500 && (v == '' || v.matches('^https://[^\\s]+$'));
+    }
+
+    function isValidFoodRecordCore(d) {
+      return d.keys().hasAll(foodRecordFields()) &&
+        (d.barcode == null || (d.barcode is string && d.barcode.matches('^([0-9]{8}|[0-9]{13}|[1-9][0-9]{13})$'))) &&
+        d.name is string && d.name.size() >= 1 && d.name.size() <= 200 &&
+        d.brand is string && d.brand.size() <= 100 &&
+        d.servingSize is string && d.servingSize.size() <= 50 &&
+        (d.servingGrams == null || (d.servingGrams is number && d.servingGrams > 0 && d.servingGrams <= 5000)) &&
+        isValidFoodMacros100(d.macrosPer100g) &&
+        isValidFoodMicronutrients(d.micronutrients) &&
+        isValidFoodFattyAcids(d.fattyAcids) &&
+        isOptionalPer100(d.fiber) &&
+        isOptionalPer100(d.sugar) &&
+        d.source in ['openfoodfacts', 'usda', 'manual', 'scraped'] &&
+        d.sourceId is string && d.sourceId.size() <= 100 &&
+        isHttpsOrEmpty(d.sourceUrl) &&
+        isHttpsOrEmpty(d.imageUrl);
+    }
+
+    // Admin-approved catalog item. Barcode items live at foods/{barcode}; items without
+    // a barcode at foods/req_{requestId}.
+    function isValidApprovedFoodDoc(data, foodId) {
+      return isValidFoodRecordCore(data) &&
+        data.keys().hasOnly(foodRecordFields().concat([
+          'category', 'categoryName', 'verified', 'status', 'requestId', 'approvedBy',
+          'approvedAt', 'createdBy', 'createdAt', 'updatedAt'])) &&
+        data.keys().hasAll(['verified', 'status', 'approvedBy', 'approvedAt', 'createdAt', 'updatedAt']) &&
+        data.verified == true &&
+        data.status == 'approved' &&
+        data.approvedBy == request.auth.uid &&
+        data.approvedAt is timestamp &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        (!('category' in data) || (data.category is string && data.category.size() <= 100)) &&
+        (!('categoryName' in data) || (data.categoryName is string && data.categoryName.size() <= 100)) &&
+        (!('requestId' in data) || data.requestId == null || (data.requestId is string && data.requestId.size() <= 300)) &&
+        (!('createdBy' in data) || (data.createdBy is string && data.createdBy.size() <= 128)) &&
+        ((data.barcode != null && foodId == data.barcode) ||
+         (data.barcode == null && foodId.matches('^req_.+')));
+    }
+
+    function personalFoodMetaFields() {
+      return ['userId', 'requestId', 'requestStatus', 'catalogFoodId', 'reviewNote', 'createdAt', 'updatedAt'];
+    }
+
+    function isValidPersonalFood(data, userId, foodId) {
+      return isValidFoodRecordCore(data) &&
+        data.keys().hasOnly(foodRecordFields().concat(personalFoodMetaFields())) &&
+        data.keys().hasAll(personalFoodMetaFields()) &&
+        data.userId == userId &&
+        (data.requestId == null || (data.requestId is string && data.requestId == foodId + '_' + userId)) &&
+        data.requestStatus in ['none', 'pending', 'approved', 'rejected'] &&
+        (data.catalogFoodId == null || (data.catalogFoodId is string && data.catalogFoodId.size() <= 300)) &&
+        data.reviewNote is string && data.reviewNote.size() <= 500 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        // Barcode items are keyed by their normalized barcode (one per user per product).
+        (data.barcode == null ? foodId.matches('^m_[0-9a-f]{20}$') : foodId == data.barcode);
+    }
+
+    function isValidNewFoodRequest(data, requestId) {
+      return data.keys().hasOnly(['status', 'requestedBy', 'requesterName', 'requesterEmail',
+                                  'barcode', 'personalFoodId', 'product', 'createdAt', 'updatedAt']) &&
+        data.keys().hasAll(['status', 'requestedBy', 'requesterName', 'requesterEmail',
+                            'barcode', 'personalFoodId', 'product', 'createdAt', 'updatedAt']) &&
+        data.status == 'pending' &&
+        data.requestedBy == request.auth.uid &&
+        data.requesterName is string && data.requesterName.size() <= 100 &&
+        data.requesterEmail is string && data.requesterEmail.size() <= 200 &&
+        (data.requesterEmail == '' || data.requesterEmail == request.auth.token.get('email', '')) &&
+        data.product is map &&
+        data.product.keys().hasOnly(foodRecordFields()) &&
+        isValidFoodRecordCore(data.product) &&
+        data.barcode == data.product.barcode &&
+        data.personalFoodId is string &&
+        requestId == data.personalFoodId + '_' + request.auth.uid &&
+        isRecent(data.createdAt) &&
+        data.updatedAt == data.createdAt;
+    }
+
+    // Manager decision on a pending request. Approval must point at a catalog item that
+    // exists after this write and was produced from this request (same batch).
+    function isValidFoodRequestDecision(requestId) {
+      let after = request.resource.data;
+      return resource.data.status == 'pending' &&
+        after.status in ['approved', 'rejected'] &&
+        after.diff(resource.data).affectedKeys().hasOnly([
+          'status', 'product', 'barcode', 'reviewedBy', 'reviewedAt', 'reviewNote',
+          'approvedFoodId', 'updatedAt']) &&
+        after.reviewedBy == request.auth.uid &&
+        after.reviewedAt == request.time &&
+        after.updatedAt == request.time &&
+        after.reviewNote is string && after.reviewNote.size() <= 500 &&
+        after.product.keys().hasOnly(foodRecordFields()) &&
+        isValidFoodRecordCore(after.product) &&
+        after.barcode == after.product.barcode &&
+        (after.status == 'rejected'
+          ? !('approvedFoodId' in after)
+          : (after.approvedFoodId is string &&
+             existsAfter(/databases/$(database)/documents/foods/$(after.approvedFoodId)) &&
+             getAfter(/databases/$(database)/documents/foods/$(after.approvedFoodId)).data.get('requestId', '') == requestId));
     }
 
     function isValidFoodLog(data, userId) {
@@ -918,6 +1047,35 @@ service cloud.firestore {
         allow update: if isOwner(userId) &&
                          isValidFoodLog(request.resource.data, userId) &&
                          areImmutableFieldsUnchanged(['userId', 'logDate', 'loggedAt']);
+
+        allow delete: if isOwner(userId);
+      }
+
+      // ---------------------------------------------------------------------
+      // Personal food library: items this user scanned/entered that are not (yet)
+      // in the central catalog. Private to the owner. A manager may only stamp the
+      // review outcome (requestStatus / catalogFoodId / reviewNote).
+      // Path: users/{userId}/personalFoods/{foodId}
+      // ---------------------------------------------------------------------
+      match /personalFoods/{foodId} {
+        allow read: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidPersonalFood(request.resource.data, userId, foodId) &&
+                         request.resource.data.requestStatus in ['none', 'pending', 'rejected'] &&
+                         request.resource.data.catalogFoodId == null &&
+                         request.resource.data.reviewNote == '' &&
+                         isRecent(request.resource.data.createdAt);
+
+        allow update: if (isOwner(userId) &&
+                          isValidPersonalFood(request.resource.data, userId, foodId) &&
+                          areImmutableFieldsUnchanged(['userId', 'barcode', 'requestId', 'requestStatus', 'catalogFoodId', 'reviewNote', 'createdAt'])) ||
+                         (isManagerUser() &&
+                          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['requestStatus', 'catalogFoodId', 'reviewNote', 'updatedAt']) &&
+                          request.resource.data.requestStatus in ['approved', 'rejected'] &&
+                          (request.resource.data.catalogFoodId == null || (request.resource.data.catalogFoodId is string && request.resource.data.catalogFoodId.size() <= 300)) &&
+                          request.resource.data.reviewNote is string && request.resource.data.reviewNote.size() <= 500 &&
+                          request.resource.data.updatedAt == request.time);
 
         allow delete: if isOwner(userId);
       }
@@ -1316,30 +1474,44 @@ service cloud.firestore {
     // Path: foods/{foodId}
     // -------------------------------------------------------------------------
     match /foods/{foodId} {
-      // Shared catalog data is readable to signed-in users; private meal entries
-      // remain in users/{uid}/foodLogs.
+      // Central catalog: admin-approved items only. Readable by signed-in users;
+      // private meal entries stay in users/{uid}/foodLogs and unapproved scans in
+      // users/{uid}/personalFoods.
       allow read: if isAuthenticated();
 
-      // Create & Update: Authenticated users with valid catalog or crowdsourced barcode schema.
-      // Crowdsourced documents must use Document ID == barcode and stamp the contributing UID.
+      // Only managers create/update catalog items (directly, or by approving a foodRequest).
+      allow create, update: if isManagerUser() &&
+                               (isValidCatalogFoodDoc(request.resource.data) ||
+                                isValidApprovedFoodDoc(request.resource.data, foodId) ||
+                                (isValidCrowdsourcedFoodDoc(request.resource.data) &&
+                                 isCrowdsourcedFoodDocumentId(foodId, request.resource.data.barcode)));
+
+      allow delete: if isManagerUser();
+    }
+
+    // -------------------------------------------------------------------------
+    // 12. Food approval queue
+    // Path: foodRequests/{requestId}   (requestId = personalFoodId + '_' + requesterUid)
+    // -------------------------------------------------------------------------
+    match /foodRequests/{requestId} {
+      // Requesters see their own requests; managers see the whole queue.
+      // (A missing doc under the caller's own id may be read, so the API can check before creating.)
+      allow get: if isManagerUser() ||
+                    (isAuthenticated() &&
+                     (resource == null
+                       ? requestId.matches('.*_' + request.auth.uid + '$')
+                       : resource.data.requestedBy == request.auth.uid));
+      allow list: if isManagerUser() ||
+                     (isAuthenticated() && resource.data.requestedBy == request.auth.uid);
+
+      // Any active signed-in user may submit; it always starts as pending and as themselves.
       allow create: if isAuthenticated() &&
-                       isValidFoodDoc(request.resource.data) &&
-                       (
-                         isValidCatalogFoodDoc(request.resource.data) ||
-                         (
-                           isValidCrowdsourcedFoodDoc(request.resource.data) &&
-                           isCrowdsourcedFoodDocumentId(foodId, request.resource.data.barcode) &&
-                           request.resource.data.createdBy == request.auth.uid &&
-                           isRecent(request.resource.data.createdAt)
-                         )
-                       );
+                       isValidNewFoodRequest(request.resource.data, requestId);
 
-      allow update: if isAuthenticated() &&
-                       isValidCatalogFoodDoc(request.resource.data) &&
-                       isValidCatalogFoodDoc(resource.data);
+      // Only managers decide (approve / reject), once.
+      allow update: if isManagerUser() && isValidFoodRequestDecision(requestId);
 
-      // Delete: Managers and coaches only
-      allow delete: if isAuthenticated() && (isManagerUser() || isTrainerUser());
+      allow delete: if isManagerUser();
     }
 
     // -------------------------------------------------------------------------

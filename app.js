@@ -172,7 +172,6 @@
         getExercise(id).muscle === group.muscleGroup &&
         getExerciseSubgroup(getExercise(id)) === group.subgroup))
     : [];
-  let editingEquivalentGroupId = null;
 
   const numberFormat = new Intl.NumberFormat('he-IL', { maximumFractionDigits: 1 });
   let exerciseAnimationId = 0;
@@ -305,8 +304,8 @@
 
   function isTabAllowedForRole(tabId) {
     if (isManagerRole()) return tabId === 'tab-app-manager';
-    if (isCoachModeActive()) return ['tab-coach', 'tab-equivalents'].includes(tabId);
-    if (isTraineeModeActive()) return !['tab-coach', 'tab-equivalents', 'tab-app-manager'].includes(tabId);
+    if (isCoachModeActive()) return tabId === 'tab-coach';
+    if (isTraineeModeActive()) return !['tab-coach', 'tab-app-manager'].includes(tabId);
     return false;
   }
 
@@ -436,7 +435,6 @@
       pane.classList.toggle('active', pane.id === tabId);
     });
     if (tabId === 'tab-progress') drawWeightChart();
-    if (tabId === 'tab-equivalents') renderEquivalentExerciseManager();
     if (tabId === 'tab-dashboard') renderTraineeTasks(true);
     if (tabId === 'tab-coach-search') renderTraineeCoachLinkCard();
     if (tabId === 'tab-daily-report') renderDailyReportTab();
@@ -4189,8 +4187,6 @@
     if (byId('demoRoleToggleBtn')) byId('demoRoleToggleBtn').textContent = isTrainer
       ? 'מעבר למתאמן (הדגמה)'
       : 'הצגת מצב מאמן (הדגמה)';
-    if (byId('navTabEquivalents')) byId('navTabEquivalents').hidden = !isTrainer;
-    if (byId('manageEquivalentExercisesBtn')) byId('manageEquivalentExercisesBtn').hidden = !isTrainer;
     if (!isTrainer) return;
 
     if (!state.coachPendingRequestsUnsub && typeof window.FitPulseFirebase?.subscribeToCoachConnectionRequests === 'function') {
@@ -5889,164 +5885,6 @@
     });
   }
 
-  function getExerciseSubgroups(muscleGroup) {
-    return [...new Set(FIT_DATA.exercises
-      .filter(exercise => exercise.muscle === muscleGroup)
-      .map(getExerciseSubgroup))].sort((left, right) => left.localeCompare(right));
-  }
-
-  function getSubgroupExercises(muscleGroup, subgroup) {
-    return FIT_DATA.exercises.filter(exercise =>
-      exercise.muscle === muscleGroup && getExerciseSubgroup(exercise) === subgroup);
-  }
-
-  function fillSelect(select, options, selectedValue, placeholder = '') {
-    select.replaceChildren();
-    if (placeholder) {
-      const option = document.createElement('option');
-      option.value = '';
-      option.textContent = placeholder;
-      select.append(option);
-    }
-    options.forEach(item => {
-      const option = document.createElement('option');
-      option.value = item.value;
-      option.textContent = item.label;
-      select.append(option);
-    });
-    if (selectedValue != null && [...select.options].some(option => option.value === String(selectedValue))) {
-      select.value = String(selectedValue);
-    }
-  }
-
-  function renderEquivalentExerciseManager() {
-    const muscleSelect = byId('equivalentMuscleSelect');
-    const subgroupSelect = byId('equivalentSubgroupSelect');
-    const preferredSelect = byId('equivalentPreferredSelect');
-    const alternativesSelect = byId('equivalentAlternativesSelect');
-    const list = byId('equivalentGroupsList');
-    if (!muscleSelect || !subgroupSelect || !preferredSelect || !alternativesSelect || !list) return;
-    const editing = state.equivalentExerciseGroups.find(group => group.id === editingEquivalentGroupId);
-    const muscleGroups = FIT_DATA.muscleGroups.filter(group => group.id !== 'all' && group.id !== 'cardio');
-    fillSelect(muscleSelect, muscleGroups.map(group => ({ value: group.id, label: muscleLabel(group.id) })),
-      editing?.muscleGroup || muscleGroups[0]?.id);
-    const subgroups = getExerciseSubgroups(muscleSelect.value);
-    fillSelect(subgroupSelect, subgroups.map(subgroup => ({ value: subgroup, label: subgroup })),
-      editing?.subgroup || subgroups[0]);
-    const exercises = getSubgroupExercises(muscleSelect.value, subgroupSelect.value);
-    fillSelect(preferredSelect, exercises.map(exercise => ({
-      value: exercise.id, label: `${exercise.name} · ${exercise.equipment}`
-    })), editing?.preferredExerciseId || exercises[0]?.id);
-    const alternatives = exercises.filter(exercise => exercise.id !== preferredSelect.value);
-    fillSelect(alternativesSelect, alternatives.map(exercise => ({
-      value: exercise.id, label: `${exercise.name} · ${exercise.equipment}`
-    })));
-    const selectedAlternatives = new Set(editing?.equivalentExerciseIds || []);
-    [...alternativesSelect.options].forEach(option => { option.selected = selectedAlternatives.has(option.value); });
-    const cancel = byId('cancelEquivalentEditBtn');
-    if (cancel) cancel.hidden = !editing;
-    const saveButton = byId('saveEquivalentGroupBtn');
-    if (saveButton) saveButton.textContent = editing ? 'עדכון שקילות' : 'שמירת שקילות';
-    list.replaceChildren();
-    if (!state.equivalentExerciseGroups.length) {
-      list.append(createElement('p', 'empty-state', 'עדיין לא הוגדרו תרגילים שקולים. בחרו תרגיל מועדף והוסיפו לו חלופות מתאימות.'));
-      return;
-    }
-    state.equivalentExerciseGroups.forEach(group => {
-      const preferred = getExercise(group.preferredExerciseId);
-      const card = createElement('article', 'equivalent-group-card');
-      const heading = createElement('div', 'equivalent-group-heading');
-      heading.append(createElement('strong', '', preferred?.name || 'תרגיל מועדף'),
-        createElement('span', '', `${muscleLabel(group.muscleGroup)} · ${group.subgroup}`));
-      const alternativesList = createElement('p', 'equivalent-group-alternatives',
-        (group.equivalentExerciseIds || []).map(id => getExercise(id)?.name).filter(Boolean).join(' · ') || 'אין חלופות');
-      const actions = createElement('div', 'equivalent-group-actions');
-      const edit = createElement('button', 'btn-action-secondary', 'עריכה');
-      edit.type = 'button';
-      edit.addEventListener('click', () => {
-        editingEquivalentGroupId = group.id;
-        renderEquivalentExerciseManager();
-        byId('equivalentMuscleSelect')?.focus();
-      });
-      const remove = createElement('button', 'icon-button', 'הסרה');
-      remove.type = 'button';
-      remove.addEventListener('click', () => {
-        state.equivalentExerciseGroups = state.equivalentExerciseGroups.filter(item => item.id !== group.id);
-        if (!writeStorage(STORAGE_KEYS.equivalentExercises, state.equivalentExerciseGroups)) return;
-        if (editingEquivalentGroupId === group.id) editingEquivalentGroupId = null;
-        renderEquivalentExerciseManager();
-      });
-      actions.append(edit, remove);
-      card.append(heading, alternativesList, actions);
-      list.append(card);
-    });
-  }
-
-  function refreshEquivalentSubgroups() {
-    const muscleSelect = byId('equivalentMuscleSelect');
-    const subgroupSelect = byId('equivalentSubgroupSelect');
-    if (!muscleSelect || !subgroupSelect) return;
-    const options = getExerciseSubgroups(muscleSelect.value);
-    fillSelect(subgroupSelect, options.map(value => ({ value, label: value })), options[0]);
-    refreshEquivalentExercises();
-  }
-
-  function refreshEquivalentExercises() {
-    const muscleSelect = byId('equivalentMuscleSelect');
-    const subgroupSelect = byId('equivalentSubgroupSelect');
-    const preferredSelect = byId('equivalentPreferredSelect');
-    const alternativesSelect = byId('equivalentAlternativesSelect');
-    if (!muscleSelect || !subgroupSelect || !preferredSelect || !alternativesSelect) return;
-    const exercises = getSubgroupExercises(muscleSelect.value, subgroupSelect.value);
-    fillSelect(preferredSelect, exercises.map(exercise => ({
-      value: exercise.id, label: `${exercise.name} · ${exercise.equipment}`
-    })), exercises[0]?.id);
-    fillSelect(alternativesSelect, exercises.filter(exercise => exercise.id !== preferredSelect.value).map(exercise => ({
-      value: exercise.id, label: `${exercise.name} · ${exercise.equipment}`
-    })));
-  }
-
-  function refreshEquivalentAlternatives() {
-    const muscleGroup = byId('equivalentMuscleSelect')?.value;
-    const subgroup = byId('equivalentSubgroupSelect')?.value;
-    const preferredId = byId('equivalentPreferredSelect')?.value;
-    const alternativesSelect = byId('equivalentAlternativesSelect');
-    if (!alternativesSelect) return;
-    const selected = new Set([...alternativesSelect.selectedOptions].map(option => option.value));
-    const exercises = getSubgroupExercises(muscleGroup, subgroup).filter(exercise => exercise.id !== preferredId);
-    fillSelect(alternativesSelect, exercises.map(exercise => ({
-      value: exercise.id, label: `${exercise.name} · ${exercise.equipment}`
-    })));
-    [...alternativesSelect.options].forEach(option => { option.selected = selected.has(option.value); });
-  }
-
-  function saveEquivalentExerciseGroup(event) {
-    event.preventDefault();
-    const muscleGroup = byId('equivalentMuscleSelect')?.value;
-    const subgroup = byId('equivalentSubgroupSelect')?.value;
-    const preferredExerciseId = byId('equivalentPreferredSelect')?.value;
-    const equivalentExerciseIds = [...(byId('equivalentAlternativesSelect')?.selectedOptions || [])]
-      .map(option => option.value);
-    const preferred = getExercise(preferredExerciseId);
-    if (!preferred || preferred.muscle !== muscleGroup || getExerciseSubgroup(preferred) !== subgroup ||
-      !equivalentExerciseIds.length || equivalentExerciseIds.some(id => {
-        const exercise = getExercise(id);
-        return !exercise || exercise.id === preferredExerciseId ||
-          exercise.muscle !== muscleGroup || getExerciseSubgroup(exercise) !== subgroup;
-      })) {
-      alert('בחרו תרגיל מועדף ולפחות תרגיל שקול מאותה קבוצת שריר ותת־קבוצה.');
-      return;
-    }
-    const id = editingEquivalentGroupId || `equivalent-${Date.now()}`;
-    const group = { id, muscleGroup, subgroup, preferredExerciseId, equivalentExerciseIds };
-    state.equivalentExerciseGroups = state.equivalentExerciseGroups
-      .filter(item => item.id !== id && item.preferredExerciseId !== preferredExerciseId);
-    state.equivalentExerciseGroups.push(group);
-    if (!writeStorage(STORAGE_KEYS.equivalentExercises, state.equivalentExerciseGroups)) return;
-    editingEquivalentGroupId = null;
-    renderEquivalentExerciseManager();
-  }
-
   function createWorkoutModal(existingPlan = null) {
     const overlay = createElement('div', 'dialog-backdrop');
     overlay.id = 'createWorkoutDialog';
@@ -7173,8 +7011,6 @@
 
     const coachTab = byId('navTabCoach');
     const managerTab = byId('navTabAppManager');
-    const equivTab = byId('navTabEquivalents');
-    const equivBtn = byId('manageEquivalentExercisesBtn');
     const coachModeButton = byId('headerCoachModeToggleBtn');
     const showCoachPages = role === 'coach' && state.coachViewMode === 'coaching';
     const isManager = role === 'manager';
@@ -7182,15 +7018,13 @@
 
     if (coachTab) coachTab.hidden = !showCoachPages;
     if (managerTab) managerTab.hidden = !isManager;
-    if (equivTab) equivTab.hidden = !showCoachPages;
-    if (equivBtn) equivBtn.hidden = !showCoachPages;
     if (coachModeButton) {
       coachModeButton.hidden = role !== 'coach';
-      coachModeButton.textContent = state.coachViewMode === 'coaching' ? 'מצב אימון' : 'מצב התאמנות';
+      coachModeButton.textContent = state.coachViewMode === 'coaching' ? 'מוד מתאמן' : 'מוד מאמן';
       coachModeButton.setAttribute('aria-pressed', String(state.coachViewMode === 'coaching'));
       coachModeButton.title = state.coachViewMode === 'coaching'
-        ? 'החלפה למצב התאמנות'
-        : 'החלפה למצב אימון';
+        ? 'מעבר למוד מתאמן'
+        : 'מעבר למוד מאמן';
     }
     const coachSearchTab = byId('navTabCoachSearch');
     const coachConnectedBadge = byId('navCoachConnectedBadge');
@@ -7210,7 +7044,6 @@
     document.querySelectorAll('.tab-pane').forEach(pane => {
       pane.hidden = !isTabAllowedForRole(pane.id);
     });
-    if (byId('headerStartWorkoutBtn')) byId('headerStartWorkoutBtn').hidden = !traineeMode;
 
     const isTrainer = showCoachPages;
     if (byId('coachAccessNotice')) byId('coachAccessNotice').hidden = isTrainer;
@@ -8554,11 +8387,6 @@
     byId('brandHomeBtn')?.addEventListener('keydown', event => {
       if (event.key === 'Enter' || event.key === ' ') setTab('tab-dashboard');
     });
-    byId('headerStartWorkoutBtn')?.addEventListener('click', () => {
-      const plan = FIT_DATA.presetWorkouts.find(item => item.section === 'individual_session') ||
-        FIT_DATA.presetWorkouts[0];
-      if (plan) startWorkout(plan);
-    });
     byId('demoRoleToggleBtn')?.addEventListener('click', () => {
       state.profile.role = isTrainerRole() ? 'trainee' : 'trainer_admin';
       if (state.profile.role === 'trainee' && state.selectedTraineeId) {
@@ -9140,22 +8968,6 @@
           if (origLabel) submitBtn.textContent = origLabel;
         }
       }
-    });
-    byId('manageEquivalentExercisesBtn')?.addEventListener('click', () => setTab('tab-equivalents'));
-    byId('equivalentsBackBtn')?.addEventListener('click', () => setTab('tab-workouts'));
-    byId('equivalentExerciseForm')?.addEventListener('submit', saveEquivalentExerciseGroup);
-    byId('equivalentMuscleSelect')?.addEventListener('change', () => {
-      refreshEquivalentSubgroups();
-    });
-    byId('equivalentSubgroupSelect')?.addEventListener('change', () => {
-      refreshEquivalentExercises();
-    });
-    byId('equivalentPreferredSelect')?.addEventListener('change', () => {
-      refreshEquivalentAlternatives();
-    });
-    byId('cancelEquivalentEditBtn')?.addEventListener('click', () => {
-      editingEquivalentGroupId = null;
-      renderEquivalentExerciseManager();
     });
     byId('activeExerciseLibraryBtn')?.addEventListener('click', () => {
       const session = state.activeSession;

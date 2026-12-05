@@ -58,7 +58,7 @@
             <span class="header-user-name" id="headerUserName">משתמש</span>
             <span class="header-user-role-badge role-trainee" id="headerUserRoleBadge">מתאמן</span>
           </div>
-          <button class="header-coach-mode-btn" id="headerCoachModeToggleBtn" type="button" hidden aria-pressed="true">מצב אימון</button>
+          <button class="header-coach-mode-btn" id="headerCoachModeToggleBtn" type="button" hidden aria-pressed="true">מוד מתאמן</button>
           <button class="header-logout-btn" id="headerLogoutBtn" type="button" title="התנתקות או החלפת משתמש">החלף משתמש / יציאה</button>
         </div>
       </div>
@@ -80,9 +80,6 @@
         <button class="nav-tab-btn" data-tab="tab-workouts" id="navTabWorkouts">
           <svg viewBox="0 0 24 24"><path d="M6 5v14M18 5v14M2 9v6M22 9v6M6 12h12"></path></svg>
           אימונים
-        </button>
-        <button class="nav-tab-btn trainer-vip-tab" data-tab="tab-equivalents" id="navTabEquivalents" hidden>
-          תרגילים שקולים
         </button>
         <button class="nav-tab-btn" data-tab="tab-nutrition" id="navTabNutrition">
           <svg viewBox="0 0 24 24"><path d="M18 8h1a4 4 0 0 1 0 8h-1"></path><path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z"></path></svg>
@@ -108,9 +105,6 @@
 
       <div class="header-actions">
         <button class="header-logout-btn" id="headerLoginBtn" type="button" style="display: none; background: rgba(124, 58, 237, 0.25); color: #c4b5fd;">כניסה למערכת</button>
-        <button class="btn-action-primary" id="headerStartWorkoutBtn">
-          <span>התחל אימון</span>
-        </button>
       </div>
     </div>
   </header>
@@ -276,7 +270,6 @@
         <h2>אימונים ותוכניות</h2>
         <div style="display: flex; gap: 10px;">
           <button class="btn-action-secondary" id="importRoutineCodeBtn">ייבוא תוכנית (קוד/קישור)</button>
-          <button class="btn-action-secondary trainer-equivalents-link" id="manageEquivalentExercisesBtn" type="button" hidden>ניהול תרגילים שקולים</button>
           <button class="btn-action-primary" id="openCreateWorkoutModalBtn">+ בנה אימון חדש</button>
         </div>
       </div>
@@ -316,25 +309,6 @@
         <div class="preset-workouts-grid" id="weeklySplitsGrid"></div>
         <div class="preset-workouts-grid" id="individualSessionsGrid"></div>
       </div>
-    </section>
-
-    <section class="tab-pane" id="tab-equivalents">
-      <div class="card-header-flex equivalent-page-heading">
-        <div><span class="eyebrow">כלי מאמן · נשמר בדפדפן זה</span><h2>ניהול תרגילים שקולים</h2></div>
-        <button class="btn-action-secondary" id="equivalentsBackBtn" type="button">חזרה לאימונים</button>
-      </div>
-      <p class="equivalent-page-note">סמנו אילו תרגילים יכולים להחליף תרגיל מועדף עבור אותה קבוצת שריר ותת־קבוצה. באימון יוצגו רק התרגיל המועדף והשקולים שסומנו, שמתאימים לציוד שנבחר.</p>
-      <form id="equivalentExerciseForm" class="equivalent-exercise-form">
-        <label>קבוצת שריר ראשית<select id="equivalentMuscleSelect" required></select></label>
-        <label>תת־קבוצה<select id="equivalentSubgroupSelect" required></select></label>
-        <label>תרגיל מועדף<select id="equivalentPreferredSelect" required></select></label>
-        <label>תרגילים שקולים<select id="equivalentAlternativesSelect" multiple size="6" aria-describedby="equivalentAlternativesHelp"></select><small id="equivalentAlternativesHelp">אפשר לבחור כמה חלופות מאותה קבוצת שריר ותת־קבוצה; Ctrl/⌘ מאפשר בחירה מרובה.</small></label>
-        <div class="equivalent-form-actions">
-          <button class="btn-action-primary" id="saveEquivalentGroupBtn" type="submit">שמירת שקילות</button>
-          <button class="btn-action-secondary" id="cancelEquivalentEditBtn" type="button" hidden>ביטול עריכה</button>
-        </div>
-      </form>
-      <div class="equivalent-groups-list" id="equivalentGroupsList"></div>
     </section>
 
     <!-- TAB 3: NUTRITION -->

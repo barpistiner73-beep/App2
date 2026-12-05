@@ -1160,13 +1160,13 @@ input::placeholder { color: #77849b; }
 .builder-exercise-card.hevy-exercise-card { margin-bottom: 0; }
 .builder-exercise-card.is-dragging { opacity: .45; }
 .builder-exercise-card.drop-target { border-color: rgba(167, 139, 250, .55); }
-.equivalent-group-card, .weekly-muscle-volume-card { padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: rgba(255,255,255,.025); }
-.builder-row-heading, .builder-row-actions, .equivalent-group-heading, .equivalent-group-actions, .volume-section-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.weekly-muscle-volume-card { padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: rgba(255,255,255,.025); }
+.builder-row-heading, .builder-row-actions, .volume-section-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .builder-row-heading { margin-bottom: 9px; color: var(--text); }
 .builder-exercise-selectors { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .builder-exercise-targets { display: grid; grid-template-columns: repeat(3, minmax(90px, 1fr)); gap: 8px; margin-top: 9px; }
-.builder-exercise-selectors label, .builder-exercise-targets label, .equivalent-exercise-form > label { display: grid; gap: 5px; color: var(--text-muted); font-size: .75rem; }
-.builder-exercise-selectors select, .builder-exercise-targets input, .equivalent-exercise-form select { min-height: 42px; padding: 7px 9px; border: 1px solid var(--border); border-radius: 9px; color: var(--text); background: var(--surface); }
+.builder-exercise-selectors label, .builder-exercise-targets label { display: grid; gap: 5px; color: var(--text-muted); font-size: .75rem; }
+.builder-exercise-selectors select, .builder-exercise-targets input { min-height: 42px; padding: 7px 9px; border: 1px solid var(--border); border-radius: 9px; color: var(--text); background: var(--surface); }
 .builder-row-actions { justify-content: flex-end; margin-top: 8px; }
 .builder-add-exercise { width: 100%; min-height: 46px; }
 .workout-volume-section { margin: 20px 0; padding: 16px; border: 1px solid var(--border); border-radius: 16px; background: var(--surface-raised); }
@@ -1177,19 +1177,7 @@ input::placeholder { color: #77849b; }
 .weekly-muscle-volume-card { display: grid; gap: 2px; text-align: center; }
 .weekly-muscle-volume-card span, .weekly-muscle-volume-card small { color: var(--text-muted); font-size: .7rem; }
 .weekly-muscle-volume-card strong { color: var(--accent-primary); font-size: 1.35rem; }
-.trainer-vip-tab[hidden], .trainer-equivalents-link[hidden] { display: none; }
-.equivalent-page-heading { margin-bottom: 8px; }
-.equivalent-page-note { max-width: 850px; color: var(--text-muted); font-size: .82rem; line-height: 1.55; }
-.equivalent-exercise-form { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 11px; margin: 16px 0; padding: 16px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface-raised); }
-.equivalent-exercise-form > label:nth-child(4) { grid-column: 1 / -1; }
-.equivalent-exercise-form select[multiple] { min-height: 150px; }
-.equivalent-exercise-form small { color: var(--text-dim); font-size: .68rem; }
 .equivalent-form-actions { display: flex; gap: 8px; grid-column: 1 / -1; }
-.equivalent-groups-list { display: grid; gap: 9px; }
-.equivalent-group-heading { justify-content: flex-start; flex-wrap: wrap; }
-.equivalent-group-heading span, .equivalent-group-alternatives { color: var(--text-muted); font-size: .75rem; }
-.equivalent-group-alternatives { margin: 8px 0; }
-.equivalent-group-actions { justify-content: flex-end; }
 .scanner-dialog { width: min(540px, 100%); }
 .scanner-dialog .dialog-header h2 { margin: 2px 0 0; font-size: 1.2rem; }
 .scanner-hint { margin: 12px 0; color: var(--text-muted); font-size: .79rem; }
@@ -1326,8 +1314,8 @@ input::placeholder { color: #77849b; }
   .builder-exercise-fields, .builder-exercise-details { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .builder-prescription-controls { grid-template-columns: 1fr; }
   .builder-equipment-choice { flex: 1 1 135px; }
-  .builder-exercise-selectors, .builder-exercise-targets, .equivalent-exercise-form { grid-template-columns: 1fr; }
-  .equivalent-exercise-form > label:nth-child(4), .equivalent-form-actions { grid-column: auto; }
+  .builder-exercise-selectors, .builder-exercise-targets { grid-template-columns: 1fr; }
+  .equivalent-form-actions { grid-column: auto; }
   .volume-section-heading { align-items: flex-start; flex-direction: column; }
   .daily-targets-form { grid-template-columns: 1fr 1fr; }
   .set-field-adjuster { grid-template-columns: minmax(44px, 1fr) auto auto; }

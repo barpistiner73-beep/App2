@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 
 const ROOT = path.join(__dirname, '..');
-const SKIP = new Set(['node_modules', '.git', '.agents', '.firebase', 'public', 'data', 'lib', 'backend']);
+const SKIP = new Set(['node_modules', '.git', '.agents', '.firebase', 'public', 'data']);
 const files = [];
 (function walk(dir) {
   fs.readdirSync(dir, { withFileTypes: true }).forEach(d => {

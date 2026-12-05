@@ -1311,68 +1311,6 @@ const FitPulseFirebase = {
     }
   },
 
-  async searchFirestoreFoods(queryText = '', category = 'all') {
-    if (!this.isConfigured || !this.db) return [];
-    try {
-      let ref = this.db.collection('foods');
-      if (category && category !== 'all') {
-        ref = ref.where('category', '==', category);
-      }
-      const snap = await ref.limit(100).get();
-      const results = [];
-      const q = (queryText || '').trim().toLowerCase();
-      snap.forEach(doc => {
-        const data = doc.data();
-        const searchable = [data.name, data.nameEn, data.brand, data.categoryName, ...(data.dietaryTags || [])]
-          .filter(Boolean)
-          .join(' ')
-          .toLowerCase();
-        if (!q || searchable.includes(q)) {
-          results.push({ id: doc.id, ...data });
-        }
-      });
-      return results;
-    } catch (err) {
-      console.warn("[FitPulse Firebase] searchFirestoreFoods notice:", err.message);
-      return [];
-    }
-  },
-
-  async addFood(food) {
-    if (!this.isConfigured || !this.db) return null;
-    try {
-      const docId = food.id || `il_custom_${Date.now()}`;
-      const payload = {
-        name: food.name,
-        nameEn: food.nameEn || '',
-        brand: food.brand || '',
-        category: food.category || 'supermarket_staples',
-        categoryName: food.categoryName || '',
-        unitName: food.unitName || '100 גרם',
-        defaultGrams: Number(food.defaultGrams || 100),
-        calories: Number(food.calories || 0),
-        protein: Number(food.protein || 0),
-        carbs: Number(food.carbs || 0),
-        fat: Number(food.fat || 0),
-        fiber: Number(food.fiber || 0),
-        sodium: Number(food.sodium || 0),
-        sugar: Number(food.sugar || 0),
-        dietaryTags: Array.isArray(food.dietaryTags) ? food.dietaryTags : (food.tags || []),
-        locationType: food.locationType || '',
-        region: food.region || '',
-        address: food.address || '',
-        verified: Boolean(food.verified),
-        createdAt: food.createdAt || new Date().toISOString(),
-        updatedAt: new Date().toISOString()
-      };
-      await this.db.collection('foods').doc(docId).set(payload, { merge: true });
-      return { id: docId, ...payload };
-    } catch (err) {
-      console.error("[FitPulse Firebase] addFood error:", err);
-      throw err;
-    }
-  },
-
   currentUid() {
     return this.auth?.currentUser?.uid || null;
   },
@@ -1409,31 +1347,6 @@ const FitPulseFirebase = {
     return Boolean(profile && ['manager', 'admin'].includes(profile.role) &&
       (!profile.status || profile.status === 'active') &&
       (!profile.approvalStatus || profile.approvalStatus === 'approved'));
-  },
-
-  async foodDocumentId(barcode) {
-    const value = String(barcode || '').trim();
-    if (/^\d{8,14}$/.test(value)) return value;
-    if (!/^https:\/\/\S+$/i.test(value) || !globalThis.crypto?.subtle || !globalThis.TextEncoder) {
-      throw new Error('קוד המוצר אינו תקין או שאין תמיכה מאובטחת בקישורי מוצר בדפדפן.');
-    }
-    const digest = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
-    const hex = [...new Uint8Array(digest)]
-      .map(byte => byte.toString(16).padStart(2, '0'))
-      .join('');
-    return `url_${hex}`;
-  },
-
-  async getFoodByBarcode(barcode) {
-    if (!this.isConfigured || !this.db || !barcode) return null;
-    try {
-      const snap = await this.db.collection('foods').doc(await this.foodDocumentId(barcode)).get();
-      if (!snap.exists) return null;
-      return { id: snap.id, ...snap.data() };
-    } catch (err) {
-      console.warn("[FitPulse Firebase] getFoodByBarcode notice:", err.message);
-      throw err;
-    }
   },
 
   // Barcode items are no longer written to foods/ from the browser. New products go

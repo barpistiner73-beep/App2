@@ -612,6 +612,24 @@ const FIT_DATA = {
   }
 };
 
+// Extra exercises (English name, muscle group, equipment only) generated from the open
+// hasaneyldrm/exercises-dataset into src/exerciseDatasetCatalog.js, which loads before
+// this file. Built-in exercises always win: an id or name that already exists is skipped.
+(function mergeDatasetExercises() {
+  const root = typeof window !== 'undefined' ? window : globalThis;
+  const extra = Array.isArray(root.FITPULSE_DATASET_EXERCISES) ? root.FITPULSE_DATASET_EXERCISES : [];
+  const ids = new Set(FIT_DATA.exercises.map(exercise => exercise.id));
+  const names = new Set(FIT_DATA.exercises.map(exercise => exercise.name.toLocaleLowerCase()));
+  extra.forEach(exercise => {
+    if (!exercise || !exercise.id || !exercise.name) return;
+    const name = exercise.name.toLocaleLowerCase();
+    if (ids.has(exercise.id) || names.has(name)) return;
+    ids.add(exercise.id);
+    names.add(name);
+    FIT_DATA.exercises.push({ ...exercise });
+  });
+})();
+
 // Postprocessing: Dynamic Muscle Activations, Equipment Defaults & Secondary Muscles
 FIT_DATA.exercises.forEach(exercise => {
   if (!exercise.equipment) {

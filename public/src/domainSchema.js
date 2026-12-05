@@ -1,6 +1,5 @@
 /**
  * FitPulse domain helpers for the web client.
- * Keep in sync with backend/types/schema.ts.
  * Loaded as a classic script (attaches to window.FitPulseDomain).
  */
 (function (root) {
@@ -156,8 +155,7 @@
       workoutLogs: 'workoutLogs',
       nutritionGoals: 'nutritionGoals',
       foods: 'foods',
-      exerciseCatalog: 'exerciseCatalog',
-      equivalenceGroups: 'equivalenceGroups'
+      exerciseCatalog: 'exerciseCatalog'
     },
     SUBCOLLECTIONS: {
       dailyLogs: 'dailyLogs',

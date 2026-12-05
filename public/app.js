@@ -9,7 +9,6 @@
     sharedRoutines: 'fitpulse_shared_routines',
     customRoutines: 'fitpulse_custom_routines',
     customFoods: 'fitpulse_custom_foods',
-    equivalentExercises: 'fitpulse_equivalent_exercises',
     water: 'fitpulse_daily_water',
     sleep: 'fitpulse_daily_sleep',
     scannedFoods: 'fitpulse_scanned_foods',
@@ -104,7 +103,6 @@
     weightLogs: readStorage(STORAGE_KEYS.weights, []),
     sharedRoutines: readStorage(STORAGE_KEYS.sharedRoutines, {}),
     customRoutines: readStorage(STORAGE_KEYS.customRoutines, []),
-    equivalentExerciseGroups: readStorage(STORAGE_KEYS.equivalentExercises, []),
     waterLogs: readStorage(STORAGE_KEYS.water, {}),
     sleepLogs: readStorage(STORAGE_KEYS.sleep, {}),
     scannedFoods: readStorage(STORAGE_KEYS.scannedFoods, []),
@@ -157,21 +155,6 @@
     managerUserSearch: '',
     auditLogs: []
   };
-  state.equivalentExerciseGroups = Array.isArray(state.equivalentExerciseGroups)
-    ? state.equivalentExerciseGroups.filter(group =>
-      group && typeof group.id === 'string' &&
-      FIT_DATA.muscleGroups.some(item => item.id === group.muscleGroup) &&
-      typeof group.subgroup === 'string' &&
-      getExercise(group.preferredExerciseId) &&
-      getExercise(group.preferredExerciseId).muscle === group.muscleGroup &&
-      getExerciseSubgroup(getExercise(group.preferredExerciseId)) === group.subgroup &&
-      Array.isArray(group.equivalentExerciseIds) &&
-      group.equivalentExerciseIds.length > 0 &&
-      group.equivalentExerciseIds.every(id => getExercise(id) &&
-        id !== group.preferredExerciseId &&
-        getExercise(id).muscle === group.muscleGroup &&
-        getExerciseSubgroup(getExercise(id)) === group.subgroup))
-    : [];
 
   const numberFormat = new Intl.NumberFormat('he-IL', { maximumFractionDigits: 1 });
   let exerciseAnimationId = 0;
@@ -440,7 +423,10 @@
     if (tabId === 'tab-daily-report') renderDailyReportTab();
     if (tabId === 'tab-coach') renderCoach();
     if (tabId === 'tab-app-manager') renderAppManager();
-    if (tabId === 'tab-nutrition') loadPersonalFoodLibrary();
+    if (tabId === 'tab-nutrition') {
+      loadPersonalFoodLibrary();
+      if (state.submittedFoodsStale !== false) renderSubmittedFoods();
+    }
   }
 
   function getDailyNutrition() {
@@ -1260,16 +1246,6 @@
     return getExerciseActivations(exercise)[0]?.label || muscleLabel(exercise?.muscle);
   }
 
-  function getRoutineCandidateExerciseIds(entry) {
-    const preferredExerciseId = entry.preferredExerciseId || entry.exerciseId;
-    const preferred = getExercise(preferredExerciseId);
-    const group = state.equivalentExerciseGroups.find(item =>
-      item.preferredExerciseId === preferredExerciseId &&
-      item.muscleGroup === (entry.muscleGroup || preferred?.muscle) &&
-      item.subgroup === (entry.subgroup || (preferred ? getExerciseSubgroup(preferred) : '')));
-    return [...new Set([preferredExerciseId, ...(group?.equivalentExerciseIds || [])])];
-  }
-
   function muscleLabel(muscleId) {
     return FIT_DATA.muscleGroups.find(group => group.id === muscleId)?.name || muscleId || 'Other';
   }
@@ -1359,10 +1335,6 @@
     actions.append(moreOptions);
     card.append(actions);
     return card;
-  }
-
-  function createExerciseAnimation() {
-    return document.createDocumentFragment();
   }
 
   function renderWorkoutsTab() {
@@ -2492,11 +2464,12 @@
     const macros = food.macrosPer100g || {};
     const micros = food.micronutrients || {};
     const fatty = food.fattyAcids || {};
-    const mode = options.mode === 'log' ? 'log' : 'save';
+    const mode = ['log', 'resubmit'].includes(options.mode) ? options.mode : 'save';
     state.barcodeEditor = {
       mode,
       status: options.status || 'manual',
       food,
+      requestId: options.requestId || null,
       warningsConfirmed: false
     };
 
@@ -2547,8 +2520,13 @@
     if (info) info.hidden = false;
     renderFoodWarnings('barcodeFoodWarnings', options.warnings || []);
     if (byId('barcodeFoodSubmitNote')) byId('barcodeFoodSubmitNote').hidden = mode !== 'save';
+    if (byId('barcodeFoodGramsRow')) byId('barcodeFoodGramsRow').hidden = mode === 'resubmit';
     if (byId('barcodeFoodSaveBtn')) {
-      byId('barcodeFoodSaveBtn').textContent = mode === 'log' ? 'הוספה ליומן הארוחות' : 'שמירה במאגר האישי והוספה ליומן';
+      byId('barcodeFoodSaveBtn').textContent = {
+        log: 'הוספה ליומן הארוחות',
+        resubmit: 'שליחה מחדש לאישור מנהל',
+        save: 'שמירה במאגר האישי והוספה ליומן'
+      }[mode];
     }
     updateBarcodePerServing();
     setBarcodeEditorError('');
@@ -2973,6 +2951,32 @@
       saveBtn.disabled = true;
       saveBtn.textContent = 'שומר…';
     }
+    if (editor.mode === 'resubmit') {
+      try {
+        const response = await fetch(`/api/food-requests/${encodeURIComponent(editor.requestId || '')}/resubmit`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ product: checked.food })
+        });
+        const json = await readApiJson(response);
+        if (!response.ok) {
+          setBarcodeEditorError(json?.error || `השליחה נכשלה (HTTP ${response.status}).`);
+          return;
+        }
+        if (json.food?.id) cacheLocalFood(diaryFoodFromRecord(json.food, 'pf', json.food.id));
+        closeBarcodeFoodEditor();
+        showToast('המוצר נשלח שוב לאישור מנהל.', 'success', 4000);
+        renderSubmittedFoods();
+      } catch (error) {
+        setBarcodeEditorError(`השליחה נכשלה: ${error.message}`);
+      } finally {
+        if (saveBtn) {
+          saveBtn.disabled = false;
+          saveBtn.textContent = originalText || 'שליחה מחדש לאישור מנהל';
+        }
+      }
+      return;
+    }
     try {
       let saved = null;
       let kind = 'pf';
@@ -2987,6 +2991,7 @@
         const json = await readApiJson(response);
         if (response.status === 201) {
           saved = json.personalFood;
+          state.submittedFoodsStale = true;
           message = json.request?.created
             ? 'המוצר נשמר במאגר האישי ונשלח לאישור מנהל.'
             : 'המוצר נשמר במאגר האישי שלך.';
@@ -3020,6 +3025,81 @@
         saveBtn.textContent = originalText || 'שמירה במאגר האישי והוספה ליומן';
       }
     }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Trainee: "My submitted foods" (own foodRequests) + resubmit after rejection
+  // ---------------------------------------------------------------------------
+  const SUBMITTED_STATUS_LABELS = { pending: 'ממתין לאישור', approved: 'אושר', rejected: 'נדחה' };
+
+  async function renderSubmittedFoods() {
+    const list = byId('submittedFoodsList');
+    const statusEl = byId('submittedFoodsStatus');
+    const countEl = byId('submittedFoodsCount');
+    if (!list || !window.FitPulseFirebase?.currentUid?.()) return;
+    state.submittedFoodsStale = false;
+    if (statusEl) {
+      statusEl.hidden = false;
+      statusEl.textContent = 'טוען…';
+    }
+    let requests = [];
+    try {
+      const response = await fetch('/api/food-requests/mine');
+      const json = await readApiJson(response);
+      if (!response.ok) throw new Error(json?.error || `HTTP ${response.status}`);
+      requests = json.requests || [];
+    } catch (error) {
+      state.submittedFoodsStale = true;
+      if (statusEl) statusEl.textContent = `לא ניתן לטעון את הרשימה: ${error.message}`;
+      return;
+    }
+    const rejected = requests.filter(request => request.status === 'rejected').length;
+    if (countEl) {
+      countEl.textContent = rejected ? `${requests.length} · ${rejected} נדחו` : String(requests.length);
+      countEl.dataset.status = rejected ? 'rejected' : '';
+    }
+    list.replaceChildren();
+    if (!requests.length) {
+      if (statusEl) statusEl.textContent = 'עדיין לא שלחתם מוצרים לאישור. מוצר שתסרקו ולא יימצא במאגר יופיע כאן.';
+      return;
+    }
+    if (statusEl) statusEl.hidden = true;
+    requests.forEach(request => {
+      const product = request.product || {};
+      const m = product.macrosPer100g || {};
+      const item = createElement('li', 'submitted-food-item');
+      const head = createElement('div', 'submitted-food-head');
+      const title = createElement('div', '');
+      title.append(createElement('strong', '', product.name || '—'));
+      const meta = [product.brand, product.barcode, formatRequestDate(request.createdAt)].filter(Boolean).join(' · ');
+      title.append(createElement('div', 'timeline-sub', meta));
+      const badge = createElement('span', 'food-request-badge', SUBMITTED_STATUS_LABELS[request.status] || request.status);
+      badge.dataset.status = request.status;
+      head.append(title, badge);
+      item.append(head);
+      item.append(createElement('div', 'timeline-sub', `ל־100 ג: ${m.calories ?? '—'} קק״ל · חלבון ${m.protein ?? '—'} · פחמימות ${m.carbs ?? '—'} · שומן ${m.fats ?? '—'}`));
+      if (request.status === 'rejected') {
+        if (request.reviewNote) item.append(createElement('p', 'submitted-food-note', `סיבת הדחייה: ${request.reviewNote}`));
+        const canResubmit = (Number(request.resubmitCount) || 0) < 5;
+        const button = createElement('button', 'btn-action-secondary', canResubmit ? 'עריכה ושליחה מחדש' : 'הגעתם למגבלת השליחות החוזרות');
+        button.type = 'button';
+        button.disabled = !canResubmit;
+        button.addEventListener('click', () => openBarcodeFoodEditor({
+          title: 'תיקון ושליחה מחדש',
+          eyebrow: 'מוצר שנדחה',
+          hint: request.reviewNote ? `הערת המנהל: ${request.reviewNote}. תקנו את הערכים ושלחו שוב.` : 'תקנו את הערכים לפי התווית ושלחו שוב לאישור.',
+          mode: 'resubmit',
+          status: 'personal',
+          lockBarcode: true,
+          requestId: request.id,
+          food: { ...product, requestStatus: 'rejected', reviewNote: request.reviewNote || '' }
+        }));
+        item.append(button);
+      } else if (request.status === 'pending' && request.previousReviewNote) {
+        item.append(createElement('p', 'submitted-food-note', `נשלח שוב אחרי דחייה (${request.previousReviewNote}).`));
+      }
+      list.append(item);
+    });
   }
 
   // ---------------------------------------------------------------------------
@@ -5749,7 +5829,7 @@
     if (!dialog) return;
     document.body.appendChild(dialog);
     exerciseSwapContext = {
-      tab: 'equiv',
+      tab: 'muscle',
       query: '',
       equipment: 'all',
       ...context
@@ -5766,7 +5846,7 @@
     if (search) search.value = '';
     const equipment = byId('exerciseSwapEquipmentFilter');
     if (equipment) equipment.value = 'all';
-    setExerciseSwapTab('equiv');
+    setExerciseSwapTab('muscle');
     renderExerciseSwapList();
     dialog.hidden = false;
     search?.focus();
@@ -5776,7 +5856,6 @@
     if (!exerciseSwapContext) return;
     exerciseSwapContext.tab = tab;
     [
-      ['swapTabEquiv', 'equiv'],
       ['swapTabMuscle', 'muscle'],
       ['swapTabAll', 'all']
     ].forEach(([id, value]) => {
@@ -5796,33 +5875,10 @@
     const query = (exerciseSwapContext.query || '').trim().toLocaleLowerCase();
     const equipment = exerciseSwapContext.equipment || 'all';
     const sessionEquipment = exerciseSwapContext.sessionEquipment;
-    const allowedIds = exerciseSwapContext.allowedIds;
     const focusMuscle = exerciseSwapContext.muscle || current?.muscle;
-    const currentSubgroup = current ? getExerciseSubgroup(current) : null;
-
     let candidates = [];
 
-    if (exerciseSwapContext.tab === 'equiv') {
-      const pool = FIT_DATA.exercises.filter(ex => ex.id !== exerciseSwapContext.currentId);
-      const scored = pool.map(ex => {
-        let score = 0;
-        const isAllowed = allowedIds instanceof Set && allowedIds.has(ex.id);
-        const isSameMuscle = Boolean(focusMuscle && ex.muscle === focusMuscle);
-        const isSameSubgroup = Boolean(currentSubgroup && getExerciseSubgroup(ex) === currentSubgroup);
-        const isSameEquipment = Boolean(current && ex.equipment === current.equipment);
-
-        if (isAllowed) score += 100;
-        if (isSameMuscle) score += 30;
-        if (isSameSubgroup) score += 40;
-        if (isSameEquipment) score += 10;
-
-        return { exercise: ex, score };
-      });
-
-      const filteredScored = scored.filter(item => item.score > 0);
-      filteredScored.sort((a, b) => b.score - a.score || a.exercise.name.localeCompare(b.exercise.name));
-      candidates = (filteredScored.length ? filteredScored : scored).map(item => item.exercise);
-    } else if (exerciseSwapContext.tab === 'muscle') {
+    if (exerciseSwapContext.tab === 'muscle') {
       candidates = FIT_DATA.exercises.filter(ex =>
         ex.id !== exerciseSwapContext.currentId && (!focusMuscle || ex.muscle === focusMuscle)
       );
@@ -6457,7 +6513,6 @@
         openExerciseSwap({
           currentId: exercise?.id,
           muscle: entry.muscleGroup || exercise?.muscle,
-          allowedIds: new Set(getRoutineCandidateExerciseIds(entry)),
           sessionEquipment,
           onSelect: exerciseId => replaceSessionExercise(exerciseIndex, exerciseId)
         });
@@ -8476,6 +8531,9 @@
       if (grams > 0) setInputValue('barcodeFoodGramsField', Math.round(grams));
     });
     byId('managerFoodRequestStatusFilter')?.addEventListener('change', renderManagerFoodRequests);
+    byId('submittedFoodsSection')?.addEventListener('toggle', event => {
+      if (event.currentTarget.open) renderSubmittedFoods();
+    });
     byId('managerFoodRequestsRefreshBtn')?.addEventListener('click', renderManagerFoodRequests);
     byId('closeFoodRequestReviewBtn')?.addEventListener('click', () => { byId('foodRequestReviewDialog').hidden = true; });
     byId('foodRequestApproveBtn')?.addEventListener('click', () => decideFoodRequest('approve'));
@@ -8776,10 +8834,6 @@
     byId('exerciseSwapEquipmentFilter')?.addEventListener('change', event => {
       if (!exerciseSwapContext) return;
       exerciseSwapContext.equipment = event.currentTarget.value;
-      renderExerciseSwapList();
-    });
-    byId('swapTabEquiv')?.addEventListener('click', () => {
-      setExerciseSwapTab('equiv');
       renderExerciseSwapList();
     });
     byId('swapTabMuscle')?.addEventListener('click', () => {

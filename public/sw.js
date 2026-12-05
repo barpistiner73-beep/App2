@@ -16,6 +16,7 @@ const SHELL_ASSETS = [
   '/src/foodDatabaseManager.js',
   '/src/foodsDatabase.js',
   '/src/index.js',
+  '/src/exerciseDatasetCatalog.js',
   '/manifest.json',
   '/icons/icon-192.png',
   '/icons/icon-512.png',

@@ -113,6 +113,24 @@ await expect('coach rejects request', false, () => updateDoc(doc(coach, 'foodReq
 await expect('manager rejects with note', true, () => updateDoc(doc(mgr, 'foodRequests/m_aaaaaaaaaaaaaaaaaaaa_u2'), { status: 'rejected', reviewedBy: 'mgr', reviewedAt: serverTimestamp(), updatedAt: serverTimestamp(), reviewNote: 'Label unclear' }));
 await expect('rejected request cannot reach catalog', false, () => setDoc(doc(u2, 'foods/req_m_aaaaaaaaaaaaaaaaaaaa_u2'), { ...approvedFood, barcode: null, approvedBy: 'u2' }));
 
+// resubmit path (requester edits a rejected item and sends it back)
+await env.withSecurityRulesDisabled(c => setDoc(doc(c.firestore(), 'users/u2/personalFoods/m_aaaaaaaaaaaaaaaaaaaa'), { ...product({ barcode: null }), userId: 'u2', requestId: 'm_aaaaaaaaaaaaaaaaaaaa_u2', requestStatus: 'rejected', catalogFoodId: null, reviewNote: 'Label unclear', createdAt: new Date(), updatedAt: new Date() }));
+const resubmitFields = (over = {}) => ({ status: 'pending', product: product({ barcode: null, name: 'Hummus (fixed)' }), reviewNote: '', previousReviewNote: 'Label unclear', resubmitCount: 1, resubmittedAt: serverTimestamp(), updatedAt: serverTimestamp(), ...over });
+await expect('other user resubmits u2 request', false, () => updateDoc(doc(u1, 'foodRequests/m_aaaaaaaaaaaaaaaaaaaa_u2'), resubmitFields()));
+await expect('requester resubmit skips the counter', false, () => updateDoc(doc(u2, 'foodRequests/m_aaaaaaaaaaaaaaaaaaaa_u2'), resubmitFields({ resubmitCount: 3 })));
+await expect('requester resubmit changes barcode', false, () => updateDoc(doc(u2, 'foodRequests/m_aaaaaaaaaaaaaaaaaaaa_u2'), resubmitFields({ product: product({ barcode: '40000008' }) })));
+await expect('requester resubmit self-approves', false, () => updateDoc(doc(u2, 'foodRequests/m_aaaaaaaaaaaaaaaaaaaa_u2'), resubmitFields({ status: 'approved' })));
+await expect('owner flips personal food to pending alone', false, () => updateDoc(doc(u2, 'users/u2/personalFoods/m_aaaaaaaaaaaaaaaaaaaa'), { requestStatus: 'pending', reviewNote: '', updatedAt: serverTimestamp() }));
+await expect('requester resubmits (request + personal in one batch)', true, async () => {
+  const b = writeBatch(u2);
+  b.update(doc(u2, 'foodRequests/m_aaaaaaaaaaaaaaaaaaaa_u2'), resubmitFields());
+  b.update(doc(u2, 'users/u2/personalFoods/m_aaaaaaaaaaaaaaaaaaaa'), { name: 'Hummus (fixed)', requestStatus: 'pending', reviewNote: '', updatedAt: serverTimestamp() });
+  await b.commit();
+});
+await expect('requester resubmits a pending request again', false, () => updateDoc(doc(u2, 'foodRequests/m_aaaaaaaaaaaaaaaaaaaa_u2'), resubmitFields({ resubmitCount: 2 })));
+await expect('manager rejects the resubmitted request again', true, () => updateDoc(doc(mgr, 'foodRequests/m_aaaaaaaaaaaaaaaaaaaa_u2'), { status: 'rejected', reviewedBy: 'mgr', reviewedAt: serverTimestamp(), updatedAt: serverTimestamp(), reviewNote: 'Still unclear' }));
+await expect('requester resubmits an approved request', false, () => updateDoc(doc(u1, `foodRequests/${BAR}_u1`), resubmitFields({ product: product(), resubmitCount: 1 })));
+
 let failed = 0;
 for (const r of results) {
   if (!r.ok) failed++;

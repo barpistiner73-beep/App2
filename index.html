@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+﻿﻿<!DOCTYPE html>
 <html lang="he" dir="rtl">
 <head>
   <meta charset="UTF-8">
@@ -357,6 +357,15 @@
         <p id="foodSearchStatus" class="food-search-status" aria-live="polite"></p>
       </div>
       <div class="meals-list" id="mealsContainer"></div>
+
+      <details class="submitted-foods-card" id="submittedFoodsSection">
+        <summary>
+          <span>המוצרים ששלחתי לאישור</span>
+          <span class="food-request-badge" id="submittedFoodsCount">…</span>
+        </summary>
+        <p class="food-search-status" id="submittedFoodsStatus" aria-live="polite"></p>
+        <ul class="submitted-foods-list" id="submittedFoodsList"></ul>
+      </details>
     </section>
 
     <!-- TAB: DAILY TRAINEE REPORT (דוח יומי למתאמן) -->
@@ -1188,7 +1197,7 @@
             <label>אומגה־6 (ג)<input id="barcodeFoodOmega6Field" type="number" min="0" max="100" step="0.1" value="0"></label>
           </div>
         </details>
-        <div class="food-grams-row">
+        <div class="food-grams-row" id="barcodeFoodGramsRow">
           <label>כמות להוספה ליומן (גרם)
             <input id="barcodeFoodGramsField" type="number" min="1" max="10000" step="1" value="100" required>
           </label>
@@ -1196,7 +1205,7 @@
         </div>
         <p id="barcodeFoodSubmitNote" class="scanner-hint" hidden>המוצר יישמר במאגר האישי שלכם (זמין מיד ליומן ולסריקות הבאות) וישלח לאישור מנהל לפני שיתווסף למאגר המשותף.</p>
         <p id="barcodeFoodEditorError" class="auth-error-msg" hidden></p>
-        <div class="equivalent-form-actions">
+        <div class="dialog-form-actions">
           <button class="btn-action-primary" id="barcodeFoodSaveBtn" type="submit">שמירה והוספה ליומן</button>
         </div>
       </form>
@@ -1254,7 +1263,7 @@
           <textarea name="note" maxlength="500" rows="2" placeholder="למשל: תוקן לפי תווית המוצר"></textarea>
         </label>
         <p id="foodRequestReviewError" class="auth-error-msg" hidden></p>
-        <div class="equivalent-form-actions" id="foodRequestReviewActions">
+        <div class="dialog-form-actions" id="foodRequestReviewActions">
           <button class="btn-approve-user" id="foodRequestApproveBtn" type="button">✓ אישור והוספה למאגר</button>
           <button class="btn-reject-user" id="foodRequestRejectBtn" type="button">✕ דחייה</button>
         </div>
@@ -1298,8 +1307,7 @@
         <input id="exerciseSwapSearch" type="search" placeholder="חיפוש מהיר לפי שם תרגיל (אנגלית/עברית)..." autocomplete="off" aria-label="חיפוש תרגיל חלופי" dir="ltr">
       </label>
       <div class="exercise-swap-tabs" role="tablist">
-        <button id="swapTabEquiv" class="category-chip active" type="button" role="tab" aria-selected="true">שקולים מומלצים</button>
-        <button id="swapTabMuscle" class="category-chip" type="button" role="tab" aria-selected="false">אותה קבוצת שריר</button>
+        <button id="swapTabMuscle" class="category-chip active" type="button" role="tab" aria-selected="true">אותה קבוצת שריר</button>
         <button id="swapTabAll" class="category-chip" type="button" role="tab" aria-selected="false">כל המאגר</button>
       </div>
       <div class="exercise-swap-equipment-bar">
@@ -1895,6 +1903,7 @@
   <script src="src/foodDatabaseManager.js"></script>
   <script src="src/foodsDatabase.js"></script>
   <script src="src/index.js"></script>
+  <script src="src/exerciseDatasetCatalog.js"></script>
   <script src="data.js"></script>
   <script src="data/israeli_culinary_database/israeli_food_data.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js" defer></script>

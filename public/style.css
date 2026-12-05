@@ -1177,7 +1177,7 @@ input::placeholder { color: #77849b; }
 .weekly-muscle-volume-card { display: grid; gap: 2px; text-align: center; }
 .weekly-muscle-volume-card span, .weekly-muscle-volume-card small { color: var(--text-muted); font-size: .7rem; }
 .weekly-muscle-volume-card strong { color: var(--accent-primary); font-size: 1.35rem; }
-.equivalent-form-actions { display: flex; gap: 8px; grid-column: 1 / -1; }
+.dialog-form-actions { display: flex; gap: 8px; grid-column: 1 / -1; }
 .scanner-dialog { width: min(540px, 100%); }
 .scanner-dialog .dialog-header h2 { margin: 2px 0 0; font-size: 1.2rem; }
 .scanner-hint { margin: 12px 0; color: var(--text-muted); font-size: .79rem; }
@@ -1315,7 +1315,7 @@ input::placeholder { color: #77849b; }
   .builder-prescription-controls { grid-template-columns: 1fr; }
   .builder-equipment-choice { flex: 1 1 135px; }
   .builder-exercise-selectors, .builder-exercise-targets { grid-template-columns: 1fr; }
-  .equivalent-form-actions { grid-column: auto; }
+  .dialog-form-actions { grid-column: auto; }
   .volume-section-heading { align-items: flex-start; flex-direction: column; }
   .daily-targets-form { grid-template-columns: 1fr 1fr; }
   .set-field-adjuster { grid-template-columns: minmax(44px, 1fr) auto auto; }
@@ -3792,3 +3792,11 @@ input::placeholder { color: #77849b; }
 .food-request-product { display: flex; align-items: center; gap: 8px; }
 .food-request-thumb { width: 36px; height: 36px; object-fit: cover; border-radius: 6px; background: #0f172a; }
 .manager-food-requests-section .manager-user-filters { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.submitted-foods-card { margin-top: 18px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface-raised); }
+.submitted-foods-card summary { display: flex; align-items: center; justify-content: space-between; gap: 10px; cursor: pointer; font-weight: 600; }
+.submitted-foods-list { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 10px; }
+.submitted-food-item { display: grid; gap: 6px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; }
+.submitted-food-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.submitted-food-note { margin: 0; font-size: .78rem; color: #fca5a5; }
+.submitted-food-item .btn-action-secondary { justify-self: start; }
+.food-grams-row[hidden] { display: none !important; }

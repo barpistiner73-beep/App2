@@ -8,6 +8,7 @@
  *   GET  /api/food-requests?status=pending   manager          review queue
  *   POST /api/food-requests/:id/approve      manager          writes foods/{barcode}, marks request approved
  *   POST /api/food-requests/:id/reject       manager          marks request rejected (personal copy is kept)
+ *   POST /api/food-requests/:id/resubmit     requester        edits a rejected request and sends it back to pending
  *
  * Firestore access uses the caller's own ID token (see api/firestoreRest.js), so
  * firestore.rules enforce the same permissions a second time.
@@ -18,6 +19,7 @@ const { lookupExternal } = require('./externalFoods');
 const { normalizeBarcode, validateFoodRecord, perServing } = require('../src/foodRecord');
 
 const REQUEST_STATUSES = ['pending', 'approved', 'rejected'];
+const MAX_RESUBMITS = 5;
 const LOOKUPS_PER_MINUTE = Number(process.env.BARCODE_LOOKUPS_PER_MINUTE) || 30;
 
 // Simple per-user limiter for external lookups (protects the free API quotas).
@@ -318,6 +320,60 @@ function makeHandler({ HttpError, sendJson, parseJsonBody, requireUser, requireM
     return sendJson(res, 200, { success: true, requestId, status: 'rejected', personalFoodLinked });
   }
 
+  // --- POST /api/food-requests/:id/resubmit (requester) -----------------
+  async function resubmit(req, res, requestId) {
+    const ctx = await requireUser(req);
+    const body = await parseJsonBody(req);
+    const db = fs(ctx);
+    if (!requestId.endsWith(`_${ctx.uid}`)) throw new HttpError(404, 'Food request not found');
+    const request = await run(() => db.get(`foodRequests/${requestId}`));
+    if (!request || request.data.requestedBy !== ctx.uid) throw new HttpError(404, 'Food request not found');
+    if (request.data.status !== 'rejected') throw new HttpError(409, `Only rejected requests can be resubmitted (this one is ${request.data.status})`);
+    const count = Number(request.data.resubmitCount) || 0;
+    if (count >= MAX_RESUBMITS) throw new HttpError(409, 'This request was resubmitted too many times');
+    const checked = validateFoodRecord({ ...(request.data.product || {}), ...(body.product || {}) });
+    if (!checked.ok) return sendJson(res, 400, { success: false, error: checked.error, field: checked.field, code: 'invalid_food' });
+    const food = checked.food;
+    if ((food.barcode || null) !== (request.data.barcode || null)) {
+      return sendJson(res, 400, { success: false, error: 'אי אפשר לשנות את הברקוד בשליחה חוזרת.', field: 'barcode', code: 'barcode_locked' });
+    }
+    const personalPath = `users/${ctx.uid}/personalFoods/${request.data.personalFoodId}`;
+    const personal = await run(() => db.get(personalPath));
+    const ops = [{
+      type: 'update',
+      path: `foodRequests/${requestId}`,
+      data: {
+        status: 'pending',
+        product: food,
+        reviewNote: '',
+        previousReviewNote: String(request.data.reviewNote || '').slice(0, 500),
+        resubmitCount: count + 1
+      },
+      serverTime: ['resubmittedAt', 'updatedAt'],
+      updateTime: request.updateTime
+    }];
+    if (personal) {
+      ops.push({
+        type: 'update',
+        path: personalPath,
+        // If the manager's outcome stamp never reached the personal copy, only its values change.
+        data: personal.data.requestStatus === 'rejected' ? { ...food, requestStatus: 'pending', reviewNote: '' } : { ...food },
+        serverTime: ['updatedAt'],
+        updateTime: personal.updateTime
+      });
+    }
+    await run(() => db.commit(ops));
+    return sendJson(res, 200, {
+      success: true,
+      requestId,
+      status: 'pending',
+      resubmitCount: count + 1,
+      warnings: checked.warnings,
+      personalFoodUpdated: Boolean(personal),
+      food: withPerServing({ id: request.data.personalFoodId, ...food })
+    });
+  }
+
   /** Returns true when the route was handled. */
   return async function handleFoodRoutes(req, res, pathname, method, query) {
     let m;
@@ -328,9 +384,10 @@ function makeHandler({ HttpError, sendJson, parseJsonBody, requireUser, requireM
     if (pathname === '/api/foods/personal' && method === 'POST') { await savePersonal(req, res); return true; }
     if (pathname === '/api/food-requests/mine' && method === 'GET') { await listRequests(req, res, query, true); return true; }
     if (pathname === '/api/food-requests' && method === 'GET') { await listRequests(req, res, query, false); return true; }
-    if ((m = pathname.match(/^\/api\/food-requests\/([A-Za-z0-9_\-]{1,200})\/(approve|reject)$/)) && method === 'POST') {
+    if ((m = pathname.match(/^\/api\/food-requests\/([A-Za-z0-9_\-]{1,200})\/(approve|reject|resubmit)$/)) && method === 'POST') {
       if (m[2] === 'approve') await approve(req, res, m[1]);
-      else await reject(req, res, m[1]);
+      else if (m[2] === 'reject') await reject(req, res, m[1]);
+      else await resubmit(req, res, m[1]);
       return true;
     }
     return false;

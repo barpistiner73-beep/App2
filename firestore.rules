@@ -114,8 +114,8 @@ service cloud.firestore {
     //    Private quantity-scaled meal entries; macros, saturated/trans fats,
     //    micronutrients, and fatty acids are stored under the owning user.
     //
-    // 9. exerciseCatalog/{exerciseId} and equivalenceGroups/{groupId}
-    //    Shared exercise library and coach-owned equivalent-exercise groups.
+    // 9. exerciseCatalog/{exerciseId}
+    //    Shared exercise library.
     //
     // Legacy (read-only / do not write new documents):
     //    trainees/{traineeId}, dailyReports/{reportId}
@@ -768,6 +768,26 @@ service cloud.firestore {
         data.updatedAt == data.createdAt;
     }
 
+    // Requester sends their own rejected request back for review.
+    function isValidFoodRequestResubmit() {
+      let after = request.resource.data;
+      return resource.data.requestedBy == request.auth.uid &&
+        resource.data.status == 'rejected' &&
+        after.status == 'pending' &&
+        after.diff(resource.data).affectedKeys().hasOnly([
+          'status', 'product', 'reviewNote', 'previousReviewNote', 'resubmitCount',
+          'resubmittedAt', 'updatedAt']) &&
+        after.product.keys().hasOnly(foodRecordFields()) &&
+        isValidFoodRecordCore(after.product) &&
+        after.product.barcode == resource.data.barcode &&
+        after.reviewNote == '' &&
+        after.previousReviewNote is string && after.previousReviewNote.size() <= 500 &&
+        after.resubmitCount == resource.data.get('resubmitCount', 0) + 1 &&
+        after.resubmitCount <= 5 &&
+        after.resubmittedAt == request.time &&
+        after.updatedAt == request.time;
+    }
+
     // Manager decision on a pending request. Approval must point at a catalog item that
     // exists after this write and was produced from this request (same batch).
     function isValidFoodRequestDecision(requestId) {
@@ -1069,7 +1089,14 @@ service cloud.firestore {
 
         allow update: if (isOwner(userId) &&
                           isValidPersonalFood(request.resource.data, userId, foodId) &&
-                          areImmutableFieldsUnchanged(['userId', 'barcode', 'requestId', 'requestStatus', 'catalogFoodId', 'reviewNote', 'createdAt'])) ||
+                          (areImmutableFieldsUnchanged(['userId', 'barcode', 'requestId', 'requestStatus', 'catalogFoodId', 'reviewNote', 'createdAt']) ||
+                           // Owner resubmits a rejected item: only together with its request going back to pending.
+                           (areImmutableFieldsUnchanged(['userId', 'barcode', 'requestId', 'catalogFoodId', 'createdAt']) &&
+                            resource.data.requestStatus == 'rejected' &&
+                            request.resource.data.requestStatus == 'pending' &&
+                            request.resource.data.reviewNote == '' &&
+                            request.resource.data.requestId is string &&
+                            getAfter(/databases/$(database)/documents/foodRequests/$(request.resource.data.requestId)).data.status == 'pending'))) ||
                          (isManagerUser() &&
                           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['requestStatus', 'catalogFoodId', 'reviewNote', 'updatedAt']) &&
                           request.resource.data.requestStatus in ['approved', 'rejected'] &&
@@ -1508,8 +1535,10 @@ service cloud.firestore {
       allow create: if isAuthenticated() &&
                        isValidNewFoodRequest(request.resource.data, requestId);
 
-      // Only managers decide (approve / reject), once.
-      allow update: if isManagerUser() && isValidFoodRequestDecision(requestId);
+      // Only managers decide (approve / reject). The requester may send a rejected
+      // request back to pending with corrected values (same barcode, limited retries).
+      allow update: if (isManagerUser() && isValidFoodRequestDecision(requestId)) ||
+                       (isAuthenticated() && isValidFoodRequestResubmit());
 
       allow delete: if isManagerUser();
     }

@@ -190,6 +190,48 @@ server.listen(PORT, '127.0.0.1', async () => {
     r = await call('GET', '/api/food-requests?status=rejected', MANAGER);
     assert.strictEqual(r.json.count, 1);
 
+    step = 'another user cannot resubmit it';
+    r = await call('POST', `/api/food-requests/${manualRequestId}/resubmit`, USER, { product: { name: 'x' } });
+    assert.strictEqual(r.status, 404, JSON.stringify(r.json));
+
+    step = 'requester cannot resubmit an approved request';
+    r = await call('POST', `/api/food-requests/${BAR}_u1/resubmit`, USER, { product: { name: 'x' } });
+    assert.strictEqual(r.status, 409, JSON.stringify(r.json));
+
+    step = 'resubmit cannot add a barcode';
+    r = await call('POST', `/api/food-requests/${manualRequestId}/resubmit`, USER2, { product: { barcode: '40000008' } });
+    assert.strictEqual(r.status, 400, JSON.stringify(r.json));
+    assert.strictEqual(r.json.code, 'barcode_locked');
+
+    step = 'resubmit with invalid numbers is refused';
+    r = await call('POST', `/api/food-requests/${manualRequestId}/resubmit`, USER2, { product: { macrosPer100g: { calories: -5, protein: 1, carbs: 1, fats: 1 } } });
+    assert.strictEqual(r.status, 400, JSON.stringify(r.json));
+
+    step = 'requester edits and resubmits the rejected item';
+    r = await call('POST', `/api/food-requests/${manualRequestId}/resubmit`, USER2, { product: { name: 'Homemade shakshuka (label added)' } });
+    assert.strictEqual(r.status, 200, JSON.stringify(r.json));
+    assert.strictEqual(r.json.status, 'pending');
+    assert.strictEqual(r.json.resubmitCount, 1);
+    assert.strictEqual(r.json.personalFoodUpdated, true);
+    r = await call('GET', '/api/food-requests/mine', USER2);
+    assert.strictEqual(r.json.requests[0].status, 'pending', JSON.stringify(r.json));
+    assert.strictEqual(r.json.requests[0].product.name, 'Homemade shakshuka (label added)');
+    assert.strictEqual(r.json.requests[0].previousReviewNote, 'Please add a label photo');
+    r = await call('GET', '/api/foods/personal', USER2);
+    assert.strictEqual(r.json.foods[0].requestStatus, 'pending');
+    assert.strictEqual(r.json.foods[0].reviewNote, '');
+    assert.strictEqual(r.json.foods[0].name, 'Homemade shakshuka (label added)');
+
+    step = 'resubmitting a pending request is a conflict';
+    r = await call('POST', `/api/food-requests/${manualRequestId}/resubmit`, USER2, { product: { name: 'again' } });
+    assert.strictEqual(r.status, 409, JSON.stringify(r.json));
+
+    step = 'manager sees it back in the queue and approves';
+    r = await call('GET', '/api/food-requests?status=pending', MANAGER);
+    assert.ok(r.json.requests.some(q => q.id === manualRequestId), JSON.stringify(r.json));
+    r = await call('POST', `/api/food-requests/${manualRequestId}/approve`, MANAGER, {});
+    assert.strictEqual(r.status, 200, JSON.stringify(r.json));
+
     console.log('food API end-to-end: all checks passed');
     server.close();
     process.exit(0);

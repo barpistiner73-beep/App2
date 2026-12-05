@@ -137,6 +137,8 @@ const ext = require('../api/externalFoods');
     assert.strictEqual((await call('POST', '/api/food-requests/abc_u/approve', 'trainee', {})).status, 403, 'approve is manager-only');
     assert.strictEqual((await call('POST', '/api/food-requests/abc_u/reject', 'trainee', {})).status, 403, 'reject is manager-only');
     assert.strictEqual((await call('GET', '/api/food-requests?status=bogus', 'owner')).status, 400);
+    assert.strictEqual((await call('POST', '/api/food-requests/abc_u/resubmit', null, { product: {} })).status, 401, 'resubmit needs login');
+    assert.strictEqual((await call('POST', '/api/food-requests/abc_someoneelse/resubmit', 'trainee', { product: {} })).status, 404, 'cannot resubmit another user request');
     assert.strictEqual((await call('POST', '/api/foods', 'trainee', { name: 'X', calories: 1 })).status, 403, 'central JSON catalog write is manager-only');
   } finally {
     server.close();

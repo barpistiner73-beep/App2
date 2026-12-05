@@ -101,21 +101,22 @@ function invokeServer(urlPath, method = 'GET') {
   // 4. Firebase Hosting Rewrites & Cloud Run / Static Security Boundaries
   const firebaseJson = JSON.parse(fs.readFileSync(path.resolve('firebase.json'), 'utf8'));
   const rewrites = firebaseJson.hosting?.rewrites || [];
-  assert(rewrites.length >= 2, 'firebase.json must have at least 2 hosting rewrites');
-  assert.strictEqual(rewrites[0].source, '/api/**', 'First rewrite must be /api/**');
-  assert.strictEqual(rewrites[0].run?.serviceId, 'fitpulse-api', '/api/** must route to fitpulse-api');
-  assert.strictEqual(rewrites[0].run?.region, 'me-west1', '/api/** Cloud Run region must be me-west1');
-  assert.strictEqual(rewrites[1].source, '**', 'Catch-all rewrite must come after /api/**');
-  assert.strictEqual(rewrites[1].destination, '/index.html');
+  // API runs on Render (no Cloud Run / billing): Hosting keeps only the SPA rewrite.
+  assert(!rewrites.some(r => r.run), 'firebase.json must NOT contain a Cloud Run rewrite');
+  assert.strictEqual(rewrites.length, 1, 'firebase.json must have exactly the SPA rewrite');
+  assert.strictEqual(rewrites[0].source, '**');
+  assert.strictEqual(rewrites[0].destination, '/index.html');
+  const indexHtml = fs.readFileSync(path.resolve('index.html'), 'utf8');
+  assert(indexHtml.includes('<meta name="fitpulse-api-base-url" content="https://fitpulse-api-oq3f.onrender.com">'), 'index.html must point the API base URL at Render');
+  assert(indexHtml.includes('window.FITPULSE_API_BASE_URL'), 'index.html must set window.FITPULSE_API_BASE_URL (local dev override)');
 
   const healthRes = await invokeServer('/api/health');
   assert.strictEqual(healthRes.status, 200);
   assert.strictEqual(JSON.parse(healthRes.body).success, true);
 
   const coachesRes = await invokeServer('/api/coaches');
-  assert.strictEqual(coachesRes.status, 200);
-  const coachesPayload = JSON.parse(coachesRes.body);
-  assert(coachesPayload.coaches.every(c => c.role === 'coach' && c.status === 'active'));
+  assert.strictEqual(coachesRes.status, 401, '/api/coaches requires a signed-in user');
+  assert(db.getDiscoverableCoaches('').every(c => db.isVerifiedActiveCoach(c)), 'coach directory returns only verified active coaches');
 
   const manifestRes = await invokeServer('/manifest.json');
   assert.strictEqual(manifestRes.status, 200);
@@ -134,7 +135,7 @@ function invokeServer(urlPath, method = 'GET') {
     const blockedRes = await invokeServer(blockedPath);
     assert.strictEqual(blockedRes.status, 403, `Expected 403 Forbidden for ${blockedPath}, got ${blockedRes.status}`);
   }
-  console.log('✅ 4. Cloud Run rewrites, server API, and static security boundaries verified.');
+  console.log('✅ 4. Hosting rewrites, Render API wiring, and static security boundaries verified.');
 
   // 5. PWA Icons, Service Worker & 100% Root <-> public/* Byte Parity
   for (const iconName of ['icon-192.png', 'icon-512.png', 'apple-touch-icon.png']) {
@@ -154,8 +155,6 @@ function invokeServer(urlPath, method = 'GET') {
     'src/domainSchema.js',
     'manifest.json',
     'sw.js',
-    'database.js',
-    'server.js',
     'icons/icon-192.png',
     'icons/icon-512.png',
     'icons/apple-touch-icon.png',
@@ -163,6 +162,9 @@ function invokeServer(urlPath, method = 'GET') {
   ];
   for (const rel of parityFiles) {
     assert.strictEqual(sha256(rel), sha256(path.join('public', rel)), `Parity mismatch for ${rel}`);
+  }
+  for (const serverOnly of ['server.js', 'database.js']) {
+    assert(!fs.existsSync(path.join('public', serverOnly)), `public/${serverOnly} must not exist (backend code stays in root)`);
   }
   console.log(`✅ 5. PWA shell & 100% SHA-256 byte parity verified across ${parityFiles.length} file pairs.`);
   console.log('\n🎉 ALL FULL-SYSTEM AUDIT, COACH DIRECTORY, SECURITY & PWA CHECKS PASSED!');

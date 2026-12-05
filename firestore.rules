@@ -180,26 +180,22 @@ service cloud.firestore {
 
     // Check if user is a recognized active manager or admin session.
     // Derived from trusted auth token claims/email or active Firestore user profile.
+    // Managers come from: the owner's VERIFIED email, a custom claim (set with
+    // the Admin SDK), or a profile whose role a manager wrote. Email prefixes
+    // like admin@ / manager@ are NOT trusted.
     function isManagerUser() {
+      let mePath = /databases/$(database)/documents/users/$(request.auth.uid);
+      let me = request.auth != null && exists(mePath) ? get(mePath).data : {};
       return request.auth != null &&
-        (!exists(/databases/$(database)/documents/users/$(request.auth.uid)) ||
-         !('status' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data) ||
-         !(get(/databases/$(database)/documents/users/$(request.auth.uid)).data.status in ['suspended', 'rejected'])) &&
-        (
-          (request.auth.token != null && (
-            ('role' in request.auth.token && request.auth.token.role in ['manager', 'admin']) ||
-            ('manager' in request.auth.token && request.auth.token.manager == true) ||
-            ('admin' in request.auth.token && request.auth.token.admin == true) ||
-            ('email' in request.auth.token && (
-              request.auth.token.email in ['manager@fitpulse.com', 'liorworkout7@gmail.com'] ||
-              request.auth.token.email.matches('^admin@.*')
-            ))
-          )) ||
-          (exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
-           'role' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data &&
-           get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in ['manager', 'admin'])
-        );
+        !(me.get('status', '') in ['suspended', 'rejected']) &&
+        ((request.auth.token.get('email_verified', false) == true &&
+          request.auth.token.get('email', '') in ['liorworkout7@gmail.com']) ||
+         request.auth.token.get('role', '') in ['manager', 'admin'] ||
+         request.auth.token.get('manager', false) == true ||
+         request.auth.token.get('admin', false) == true ||
+         me.get('role', '') in ['manager', 'admin']);
     }
+
 
     // Check account status before allowing access to application data.
     function hasActiveAccount() {
@@ -319,21 +315,31 @@ service cloud.firestore {
         get(scopePath).data.categories[category] == true;
     }
 
+    // An approved coach/manager profile, or a trusted custom claim.
+    // Being the coachId yourself, or owning a coachDirectory doc, is not enough.
     function isCoachAccount(coachId) {
-      return isAuthenticated() && (
-        request.auth.uid == coachId ||
+      let coachPath = /databases/$(database)/documents/users/$(coachId);
+      let coach = exists(coachPath) ? get(coachPath).data : {};
+      return (
         isManagerUser() ||
-        (request.auth.token != null &&
-         (('role' in request.auth.token && request.auth.token.role in ['coach', 'manager', 'trainer']) ||
-          ('isTrainer' in request.auth.token && request.auth.token.isTrainer == true))) ||
-        (exists(/databases/$(database)/documents/users/$(coachId)) &&
-         (get(/databases/$(database)/documents/users/$(coachId)).data.isTrainer == true ||
-          ('role' in get(/databases/$(database)/documents/users/$(coachId)).data &&
-           get(/databases/$(database)/documents/users/$(coachId)).data.role in ['coach', 'manager', 'trainer'])) &&
-         (!('status' in get(/databases/$(database)/documents/users/$(coachId)).data) ||
-          get(/databases/$(database)/documents/users/$(coachId)).data.status in ['active', 'approved', 'pending_approval'])) ||
-        exists(/databases/$(database)/documents/coachDirectory/$(coachId))
+        (request.auth.uid == coachId &&
+         (request.auth.token.get('role', '') in ['coach', 'manager', 'trainer'] ||
+          request.auth.token.get('isTrainer', false) == true)) ||
+        ((coach.get('isTrainer', false) == true || coach.get('role', '') in ['coach', 'manager', 'trainer']) &&
+         coach.get('status', 'active') in ['active', 'approved'])
       );
+    }
+
+
+    // True when the other side opened a coaching request that this write answers.
+    // Request ids are `${traineeId}_${coachId}` (see firebase-config.js).
+    function hasOpenRequestFrom(initiator, coachId, traineeId) {
+      let reqPath = /databases/$(database)/documents/coachingRequests/$(traineeId + '_' + coachId);
+      let r = exists(reqPath) ? get(reqPath).data : {};
+      return r.get('coachId', '') == coachId &&
+        r.get('traineeId', '') == traineeId &&
+        r.get('initiatedBy', 'trainee') == initiator &&
+        r.get('status', '') in ['pending', 'accepted'];
     }
 
     // Helper to verify full permissions map for self-training
@@ -842,8 +848,9 @@ service cloud.firestore {
                        isValidUser(request.resource.data) &&
                        ((request.resource.data.createdAt is timestamp && isRecent(request.resource.data.createdAt)) ||
                         (request.resource.data.createdAt is string)) &&
-                       (!('status' in request.resource.data) || request.resource.data.status in ['pending_approval', 'active']) &&
-                       (!('approvalStatus' in request.resource.data) || request.resource.data.approvalStatus in ['pending', 'approved']) &&
+                       (isManagerUser() ||
+                        (request.resource.data.get('status', 'pending_approval') == 'pending_approval' &&
+                         request.resource.data.get('approvalStatus', 'pending') == 'pending')) &&
                        (!('role' in request.resource.data) || !(request.resource.data.role in ['manager', 'admin']) || isManagerUser()) &&
                        (!('approvedAt' in request.resource.data) || isManagerUser()) &&
                        (!('approvedBy' in request.resource.data) || isManagerUser());
@@ -976,13 +983,18 @@ service cloud.firestore {
                          (request.resource.data.trainerId == request.resource.data.traineeId &&
                           request.resource.data.status == 'active' &&
                           hasFullPermissions(request.resource.data.permissions)) ||
+                         // Coach answers a trainee's request
                          (request.auth.uid == request.resource.data.trainerId &&
                           isCoachAccount(request.resource.data.trainerId) &&
-                          request.resource.data.status in ['active', 'pending']) ||
+                          (request.resource.data.status == 'pending' ||
+                           (request.resource.data.status == 'active' &&
+                            hasOpenRequestFrom('trainee', request.resource.data.trainerId, request.resource.data.traineeId)))) ||
+                         // Trainee answers a coach's invitation
                          (request.auth.uid == request.resource.data.traineeId &&
                           isCoachAccount(request.resource.data.trainerId) &&
-                          request.resource.data.status in ['active', 'pending']) ||
-                         (request.resource.data.status in ['pending', 'active'])
+                          (request.resource.data.status == 'pending' ||
+                           (request.resource.data.status == 'active' &&
+                            hasOpenRequestFrom('coach', request.resource.data.trainerId, request.resource.data.traineeId))))
                        );
 
       allow update: if isAuthenticated() &&
@@ -1001,8 +1013,10 @@ service cloud.firestore {
                            (request.auth.uid == resource.data.traineeId &&
                             request.resource.data.status in ['active', 'rejected', 'terminated']) ||
                            (request.auth.uid == resource.data.trainerId &&
-                            isCoachAccount(resource.data.trainerId) &&
-                            request.resource.data.status in ['active', 'rejected', 'terminated'])
+                            !(true in request.resource.data.permissions.values()) &&
+                            (request.resource.data.status in ['rejected', 'terminated'] ||
+                             (request.resource.data.status == 'active' &&
+                              hasOpenRequestFrom('trainee', resource.data.trainerId, resource.data.traineeId))))
                          ))
                        );
 
@@ -1057,12 +1071,15 @@ service cloud.firestore {
                          // Coach accepting or rejecting request addressed to them
                          (request.auth.uid == resource.data.coachId &&
                           isCoachAccount(resource.data.coachId) &&
+                          resource.data.get('initiatedBy', 'trainee') == 'trainee' &&
                           request.resource.data.status in ['accepted', 'rejected']) ||
                          // Trainee responding to coach-initiated request or updating request
                          (request.auth.uid == resource.data.traineeId &&
-                          request.resource.data.status in ['accepted', 'rejected', 'pending']) ||
-                         // Re-opening rejected or pending request
-                         (request.auth.uid in [resource.data.coachId, resource.data.traineeId]) ||
+                          resource.data.get('initiatedBy', 'trainee') == 'coach' &&
+                          request.resource.data.status in ['accepted', 'rejected']) ||
+                         // Initiator may withdraw / re-open their own request (never accept it)
+                         (request.auth.uid in [resource.data.coachId, resource.data.traineeId] &&
+                          request.resource.data.status in ['pending', 'rejected']) ||
                          // Manager oversight
                          isManagerUser()
                        );
@@ -1097,11 +1114,12 @@ service cloud.firestore {
                       resource.data.traineeId == request.auth.uid ||
                       isManagerUser());
       allow create: if isAuthenticated() &&
-                       (request.auth.uid == request.resource.data.coachId || isManagerUser());
+                       (request.auth.uid == request.resource.data.coachId || isManagerUser()) &&
+                       isValidCoachingPermissionRequest(request.resource.data) &&
+                       request.resource.data.status == 'pending';
       allow update: if isAuthenticated() &&
-                       (request.auth.uid == resource.data.traineeId ||
-                        request.auth.uid == resource.data.coachId ||
-                        isManagerUser());
+                       (request.auth.uid == resource.data.traineeId || isManagerUser()) &&
+                       request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'respondedAt']);
       allow delete: if isAuthenticated() &&
                        (request.auth.uid in [resource.data.coachId, resource.data.traineeId] || isManagerUser());
     }
@@ -1114,11 +1132,13 @@ service cloud.firestore {
                       isManagerUser());
       allow create: if isAuthenticated() &&
                        scopeId == (request.resource.data.coachId + '_' + request.resource.data.traineeId) &&
-                       (request.auth.uid == request.resource.data.traineeId || isManagerUser());
+                       (request.auth.uid == request.resource.data.traineeId || isManagerUser()) &&
+                       isValidPermissionScope(request.resource.data, request.resource.data.coachId, request.resource.data.traineeId);
       allow update: if isAuthenticated() &&
                        request.resource.data.coachId == resource.data.coachId &&
                        request.resource.data.traineeId == resource.data.traineeId &&
-                       (request.auth.uid == resource.data.traineeId || isManagerUser());
+                       (request.auth.uid == resource.data.traineeId || isManagerUser()) &&
+                       isValidPermissionScope(request.resource.data, resource.data.coachId, resource.data.traineeId);
       allow delete: if isAuthenticated() &&
                        (request.auth.uid == resource.data.traineeId || isManagerUser());
     }

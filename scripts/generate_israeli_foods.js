@@ -1335,67 +1335,23 @@ const catalog = RAW_FOODS.map(f => ({
   updatedAt: new Date().toISOString()
 }));
 
-// Save clean foods catalog
+// Keep items that exist only in the current catalog (e.g. added by the
+// background worker), so regenerating never shrinks the canonical catalog.
 const CATALOG_PATH = path.join(DB_DIR, 'foods_catalog.json');
+try {
+  const existing = JSON.parse(fs.readFileSync(CATALOG_PATH, 'utf8'));
+  const generatedIds = new Set(catalog.map(f => f.id));
+  (Array.isArray(existing) ? existing : []).forEach(f => {
+    if (f && f.id && !generatedIds.has(f.id)) catalog.push(f);
+  });
+} catch (e) {}
 fs.writeFileSync(CATALOG_PATH, JSON.stringify(catalog, null, 2), 'utf8');
 
-// Generate clean, optimized israeli_food_data.js for client
+// Rebuild israeli_food_data.js + index.json from the catalog and mirror to public/
+const { buildFoodDatabase, syncPublic } = require('./sync-public');
+buildFoodDatabase();
+syncPublic();
 const JS_PATH = path.join(DB_DIR, 'israeli_food_data.js');
-const jsContent = `/**
- * FitPulse Israeli Culinary & Food Database (Client Ingestion Module)
- * Total Verified Items: ${catalog.length}
- */
-(function() {
-  const ISRAELI_FOODS = ${JSON.stringify(catalog, null, 2)};
-  
-  if (typeof window !== 'undefined') {
-    window.ISRAELI_FOODS_CATALOG = ISRAELI_FOODS;
-    if (window.FIT_DATA && Array.isArray(window.FIT_DATA.foodsDatabase)) {
-      const existingIds = new Set(window.FIT_DATA.foodsDatabase.map(f => f.id));
-      ISRAELI_FOODS.forEach(food => {
-        if (!existingIds.has(food.id)) {
-          window.FIT_DATA.foodsDatabase.push({
-            id: food.id,
-            name: food.name,
-            nameEn: food.nameEn,
-            brand: food.brand,
-            category: food.category === 'dairy_protein' ? 'dairy' : (food.category === 'hummus_falafel' || food.category === 'shawarma_meat' ? 'chains' : (food.category === 'sweets_desserts' ? 'fats' : food.category)),
-            categoryName: food.categoryName,
-            unitName: food.unitName,
-            defaultGrams: food.defaultGrams,
-            calories: food.calories,
-            protein: food.protein,
-            carbs: food.carbs,
-            fat: food.fat,
-            fiber: food.fiber || 0,
-            sodium: food.sodium || 0,
-            sugar: food.sugar || 0,
-            tags: food.dietaryTags || [],
-            icon: food.category === 'dairy_protein' ? '🥛' : (food.category === 'hummus_falafel' ? '🧆' : (food.category === 'shawarma_meat' ? '🥩' : (food.category === 'bakery_pastry' ? '🥐' : (food.category === 'sweets_desserts' ? '🍦' : '🍽️')))),
-            source: 'FitPulse Israeli Culinary & Food Database'
-          });
-          existingIds.add(food.id);
-        }
-      });
-      console.log('[FitPulse] Israeli Culinary Database merged ' + ISRAELI_FOODS.length + ' verified items into foodsDatabase.');
-    }
-  }
-  
-  if (typeof module !== 'undefined' && module.exports) {
-    module.exports = ISRAELI_FOODS;
-  }
-})();
-`;
-
-fs.writeFileSync(JS_PATH, jsContent, 'utf8');
-
-// Also update public/ copy if exists
-const PUBLIC_JS = path.join(__dirname, '..', 'public', 'data', 'israeli_culinary_database', 'israeli_food_data.js');
-const publicDir = path.dirname(PUBLIC_JS);
-if (!fs.existsSync(publicDir)) {
-  fs.mkdirSync(publicDir, { recursive: true });
-}
-fs.writeFileSync(PUBLIC_JS, jsContent, 'utf8');
 
 console.log(`[Success] Generated ${catalog.length} high-quality Israeli culinary and retail foods.`);
 console.log(`Saved to: ${CATALOG_PATH}`);

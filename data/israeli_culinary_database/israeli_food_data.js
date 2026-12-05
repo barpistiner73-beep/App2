@@ -1,6 +1,6 @@
 /**
  * FitPulse Israeli Culinary & Food Database (Client Ingestion Module)
- * Total Verified Items: 89
+ * Total Verified Items: 99
  */
 (function() {
   const ISRAELI_FOODS = [
@@ -28,8 +28,8 @@
     "locationType": "רשתות שיווק ומכולות בכל הארץ",
     "region": "ארצי",
     "verified": true,
-    "createdAt": "2026-10-24T23:51:49.446Z",
-    "updatedAt": "2026-10-24T23:51:49.447Z"
+    "createdAt": "2026-10-19T22:07:14.549Z",
+    "updatedAt": "2026-10-19T22:07:14.550Z"
   },
   {
     "id": "il_tnuva_white_cheese_9",
@@ -54,8 +54,8 @@
     "locationType": "רשתות שיווק ומכולות בכל הארץ",
     "region": "ארצי",
     "verified": true,
-    "createdAt": "2026-10-24T23:51:49.447Z",
-    "updatedAt": "2026-10-24T23:51:49.447Z"
+    "createdAt": "2026-10-19T22:07:14.550Z",
+    "updatedAt": "2026-10-19T22:07:14.550Z"
   },
   {
     "id": "il_tnuva_cottage_5",
@@ -81,8 +81,8 @@
     "locationType": "רשתות שיווק ומכולות בכל הארץ",
     "region": "ארצי",
     "verified": true,
-    "createdAt": "2026-10-24T23:51:49.447Z",
-    "updatedAt": "2026-10-24T23:51:49.447Z"
+    "createdAt": "2026-10-19T22:07:14.550Z",
+    "updatedAt": "2026-10-19T22:07:14.550Z"
   },
   {
     "id": "il_tnuva_cottage_1",
@@ -108,8 +108,8 @@
     "locationType": "רשתות שיווק ומכולות בכל הארץ",
     "region": "ארצי",
     "verified": true,
-    "createdAt": "2026-10-24T23:51:49.447Z",
-    "updatedAt": "2026-10-24T23:51:49.447Z"
+    "createdAt": "2026-10-19T22:07:14.550Z",
+    "updatedAt": "2026-10-19T22:07:14.550Z"
   },
   {
     "id": "il_tnuva_cottage_9",
@@ -133,8 +133,8 @@
     "locationType": "רשתות שיווק ומכולות בכל הארץ",
     "region": "ארצי",
     "verified": true,
-    "createdAt": "2026-10-24T23:51:49.447Z",
-    "updatedAt": "2026-10-24T23:51:49.447Z"
+    "createdAt": "2026-10-19T22:07:14.550Z",
+    "updatedAt": "2026-10-19T22:07:14.550Z"
   },
   {
     "id": "il_tnuva_go_pro_yogurt_20g",
@@ -161,8 +161,8 @@
     "locationType": "רשתות שיווק ומכולות בכל הארץ",
     "region": "ארצי",
     "verified": true,
-    "createdAt": "2026-10-24T23:51:49.447Z",
-    "updatedAt": "2026-10-24T23:51:49.447Z"
+    "createdAt": "2026-10-19T22:07:14.550Z",
+    "updatedAt": "2026-10-19T22:07:14.550Z"
   },
   {
     "id": "il_tnuva_go_pro_drink_25g",
@@ -188,8 +188,8 @@
     "locationType": "רשתות שיווק ומכולות בכל הארץ",
     "region": "ארצי",
     "verified": true,
-    "createdAt": "2026-10-24T23:51:49.447Z",
-    "updatedAt": "2026-10-24T23:51:49.447Z"
+    "createdAt": "2026-10-19T22:07:14.550Z",
+    "updatedAt": "2026-10-19T22:07:14.550Z"
   },
   {
     "id": "il_tnuva_emek_28",
@@ -214,8 +214,8 @@
     "locationType": "רשתות שיווק ומכולות בכל הארץ",
     "region": "ארצי",
     "verified": true,
-    "createdAt": "2026-10-24T23:51:49.447Z",
-    "updatedAt": "2026-10-24T23:51:49.447Z"
+    "createdAt": "2026-10-19T22:07:14.550Z",
+    "updatedAt": "2026-10-19T22:07:14.550Z"
   },
   {
     "id": "il_tnuva_emek_light_9",
@@ -241,8 +241,8 @@
     "locationType": "רשתות שיווק ומכולות בכל הארץ",
     "region": "ארצי",
     "verified": true,
-    "createdAt": "2026-10-24T23:51:49.447Z",
-    "updatedAt": "2026-10-24T23:51:49.447Z"
+    "createdAt": "2026-10-19T22:07:14.550Z",
+    "updatedAt": "2026-10-19T22:07:14.550Z"
   },
   {
     "id": "il_tnuva_milk_3",
@@ -267,8 +267,8 @@
     "locationType": "רשתות שיווק ומכולות בכל הארץ",
     "region": "ארצי",
     "verified": true,
-    "createdAt": "2026-10-24T23:51:49.447Z",
-    "updatedAt": "2026-10-24T23:51:49.447Z"
+    "createdAt": "2026-10-19T22:07:14.550Z",
+    "updatedAt": "2026-10-19T22:07:14.550Z"
   },
   {
     "id": "il_tnuva_sour_cream_15",
@@ -292,8 +292,8 @@
     "locationType": "רשתות שיווק ומכולות בכל הארץ",
     "region": "ארצי",
     "verified": true,
-    "createdAt": "2026-10-24T23:51:49.447Z",
-    "updatedAt": "2026-10-24T23:51:49.447Z"
+    "createdAt": "2026-10-19T22:07:14.550Z",
+    "updatedAt": "2026-10-19T22:07:14.550Z"
   },
   {
     "id": "il_tnuva_tzfatit_5",
@@ -319,8 +319,8 @@
     "locationType": "רשתות שיווק ומכולות בכל הארץ",
     "region": "ארצי",
     "verified": true,
-    "createdAt": "2026-10-24T23:51:49.447Z",
-    "updatedAt": "2026-10-24T23:51:49.447Z"
+    "createdAt": "2026-10-19T22:07:14.550Z",
+    "updatedAt": "2026-10-19T22:07:14.550Z"
   },
   {
     "id": "il_strauss_danone_pro_20g",
@@ -346,8 +346,8 @@
     "locationType": "רשתות שיווק ומכולות בכל הארץ",
     "region": "ארצי",
     "verified": true,
-    "createdAt": "2026-10-24T23:51:49.447Z",
-    "updatedAt": "2026-10-24T23:51:49.447Z"
+    "createdAt": "2026-10-19T22:07:14.550Z",
+    "updatedAt": "2026-10-19T22:07:14.550Z"
   },
   {
     "id": "il_strauss_ski_5",
@@ -371,8 +371,8 @@
     "locationType": "רשתות שיווק ומכולות בכל הארץ",
     "region": "ארצי",
     "verified": true,
-    "createdAt": "2026-10-24T23:51:49.447Z",
-    "updatedAt": "2026-10-24T23:51:49.447Z"
+    "createdAt": "2026-10-19T22:07:14.550Z",
+    "updatedAt": "2026-10-19T22:07:14.550Z"
   },
   {
     "id": "il_strauss_milky_chocolate",
@@ -397,8 +397,8 @@
     "locationType": "רשתות שיווק ומכולות בכל הארץ",
     "region": "ארצי",
     "verified": true,
-    "createdAt": "2026-10-24T23:51:49.447Z",
-    "updatedAt": "2026-10-24T23:51:49.447Z"
+    "createdAt": "2026-10-19T22:07:14.550Z",
+    "updatedAt": "2026-10-19T22:07:14.550Z"
   },
   {
     "id": "il_strauss_gamadim_strawberry",
@@ -423,8 +423,8 @@
     "locationType": "רשתות שיווק ומכולות בכל הארץ",
     "region": "ארצי",
     "verified": true,
-    "createdAt": "2026-10-24T23:51:49.447Z",
-    "updatedAt": "2026-10-24T23:51:49.447Z"
+    "createdAt": "2026-10-19T22:07:14.550Z",
+    "updatedAt": "2026-10-19T22:07:14.550Z"
   },
   {
     "id": "il_strauss_symphonia_5",
@@ -449,8 +449,8 @@
     "locationType": "רשתות שיווק ומכולות בכל הארץ",
     "region": "ארצי",
     "verified": true,
-    "createdAt": "2026-10-24T23:51:49.447Z",
-    "updatedAt": "2026-10-24T23:51:49.447Z"
+    "createdAt": "2026-10-19T22:07:14.550Z",
+    "updatedAt": "2026-10-19T22:07:14.550Z"
   },
   {
     "id": "il_achla_hummus_classic",
@@ -476,8 +476,8 @@
     "locationType": "רשתות שיווק ומכולות בכל הארץ",
     "region": "ארצי",
     "verified": true,
-    "createdAt": "2026-10-24T23:51:49.447Z",
-    "updatedAt": "2026-10-24T23:51:49.447Z"
+    "createdAt": "2026-10-19T22:07:14.550Z",
+    "updatedAt": "2026-10-19T22:07:14.550Z"
   },
   {
     "id": "il_achla_tahini_pure",
@@ -503,8 +503,8 @@
     "locationType": "רשתות שיווק ומכולות בכל הארץ",
     "region": "ארצי",
     "verified": true,
-    "createdAt": "2026-10-24T23:51:49.447Z",
-    "updatedAt": "2026-10-24T23:51:49.447Z"
+    "createdAt": "2026-10-19T22:07:14.550Z",
+    "updatedAt": "2026-10-19T22:07:14.550Z"
   },
   {
     "id": "il_achla_matbucha",
@@ -529,8 +529,8 @@
     "locationType": "רשתות שיווק ומכולות בכל הארץ",
     "region": "ארצי",
     "verified": true,
-    "createdAt": "2026-10-24T23:51:49.447Z",
-    "updatedAt": "2026-10-24T23:51:49.447Z"
+    "createdAt": "2026-10-19T22:07:14.550Z",
+    "updatedAt": "2026-10-19T22:07:14.550Z"
   },
   {
     "id": "il_achla_eggplant_mayo",
@@ -555,8 +555,8 @@
     "locationType": "רשתות שיווק ומכולות בכל הארץ",
     "region": "ארצי",
     "verified": true,
-    "createdAt": "2026-10-24T23:51:49.447Z",
-    "updatedAt": "2026-10-24T23:51:49.447Z"
+    "createdAt": "2026-10-19T22:07:14.550Z",
+    "updatedAt": "2026-10-19T22:07:14.550Z"
   },
   {
     "id": "il_tara_noam_cheese_28",
@@ -582,8 +582,8 @@
     "locationType": "רשתות שיווק ומכולות בכל הארץ",
     "region": "ארצי",
     "verified": true,
-    "createdAt": "2026-10-24T23:51:49.447Z",
-    "updatedAt": "2026-10-24T23:51:49.447Z"
+    "createdAt": "2026-10-19T22:07:14.550Z",
+    "updatedAt": "2026-10-19T22:07:14.550Z"
   },
   {
     "id": "il_tara_noam_light_9",
@@ -609,8 +609,8 @@
     "locationType": "רשתות שיווק ומכולות בכל הארץ",
     "region": "ארצי",
     "verified": true,
-    "createdAt": "2026-10-24T23:51:49.447Z",
-    "updatedAt": "2026-10-24T23:51:49.447Z"
+    "createdAt": "2026-10-19T22:07:14.550Z",
+    "updatedAt": "2026-10-19T22:07:14.550Z"
   },
   {
     "id": "il_yotvata_choco_bottle",
@@ -635,8 +635,8 @@
     "locationType": "רשתות שיווק ומכולות בכל הארץ",
     "region": "ארצי",
     "verified": true,
-    "createdAt": "2026-10-24T23:51:49.447Z",
-    "updatedAt": "2026-10-24T23:51:49.447Z"
+    "createdAt": "2026-10-19T22:07:14.550Z",
+    "updatedAt": "2026-10-19T22:07:14.550Z"
   },
   {
     "id": "il_yotvata_choco_no_added_sugar",
@@ -661,8 +661,8 @@
     "locationType": "רשתות שיווק ומכולות בכל הארץ",
     "region": "ארצי",
     "verified": true,
-    "createdAt": "2026-10-24T23:51:49.447Z",
-    "updatedAt": "2026-10-24T23:51:49.447Z"
+    "createdAt": "2026-10-19T22:07:14.550Z",
+    "updatedAt": "2026-10-19T22:07:14.550Z"
   },
   {
     "id": "il_gad_labaneh_asli",
@@ -687,8 +687,8 @@
     "locationType": "רשתות שיווק ומכולות בכל הארץ",
     "region": "ארצי",
     "verified": true,
-    "createdAt": "2026-10-24T23:51:49.447Z",
-    "updatedAt": "2026-10-24T23:51:49.447Z"
+    "createdAt": "2026-10-19T22:07:14.550Z",
+    "updatedAt": "2026-10-19T22:07:14.550Z"
   },
   {
     "id": "il_gad_halloumi",
@@ -714,8 +714,8 @@
     "locationType": "רשתות שיווק ומכולות בכל הארץ",
     "region": "ארצי",
     "verified": true,
-    "createdAt": "2026-10-24T23:51:49.447Z",
-    "updatedAt": "2026-10-24T23:51:49.447Z"
+    "createdAt": "2026-10-19T22:07:14.550Z",
+    "updatedAt": "2026-10-19T22:07:14.550Z"
   },
   {
     "id": "il_gad_feta_sheep_16",
@@ -740,8 +740,8 @@
     "locationType": "רשתות שיווק ומכולות בכל הארץ",
     "region": "ארצי",
     "verified": true,
-    "createdAt": "2026-10-24T23:51:49.447Z",
-    "updatedAt": "2026-10-24T23:51:49.447Z"
+    "createdAt": "2026-10-19T22:07:14.550Z",
+    "updatedAt": "2026-10-19T22:07:14.550Z"
   },
   {
     "id": "il_osem_bamba_classic",
@@ -769,8 +769,8 @@
     "locationType": "רשתות שיווק ומכולות בכל הארץ",
     "region": "ארצי",
     "verified": true,
-    "createdAt": "2026-10-24T23:51:49.447Z",
-    "updatedAt": "2026-10-24T23:51:49.447Z"
+    "createdAt": "2026-10-19T22:07:14.550Z",
+    "updatedAt": "2026-10-19T22:07:14.550Z"
   },
   {
     "id": "il_osem_bamba_red_sweet",
@@ -796,8 +796,8 @@
     "locationType": "רשתות שיווק ומכולות בכל הארץ",
     "region": "ארצי",
     "verified": true,
-    "createdAt": "2026-10-24T23:51:49.447Z",
-    "updatedAt": "2026-10-24T23:51:49.447Z"
+    "createdAt": "2026-10-19T22:07:14.550Z",
+    "updatedAt": "2026-10-19T22:07:14.550Z"
   },
   {
     "id": "il_osem_bamba_nougat",
@@ -822,8 +822,8 @@
     "locationType": "רשתות שיווק ומכולות בכל הארץ",
     "region": "ארצי",
     "verified": true,
-    "createdAt": "2026-10-24T23:51:49.447Z",
-    "updatedAt": "2026-10-24T23:51:49.447Z"
+    "createdAt": "2026-10-19T22:07:14.550Z",
+    "updatedAt": "2026-10-19T22:07:14.550Z"
   },
   {
     "id": "il_osem_bisli_grill",
@@ -849,8 +849,8 @@
     "locationType": "רשתות שיווק ומכולות בכל הארץ",
     "region": "ארצי",
     "verified": true,
-    "createdAt": "2026-10-24T23:51:49.447Z",
-    "updatedAt": "2026-10-24T23:51:49.447Z"
+    "createdAt": "2026-10-19T22:07:14.550Z",
+    "updatedAt": "2026-10-19T22:07:14.550Z"
   },
   {
     "id": "il_osem_bisli_onion",
@@ -876,8 +876,8 @@
     "locationType": "רשתות שיווק ומכולות בכל הארץ",
     "region": "ארצי",
     "verified": true,
-    "createdAt": "2026-10-24T23:51:49.447Z",
-    "updatedAt": "2026-10-24T23:51:49.447Z"
+    "createdAt": "2026-10-19T22:07:14.550Z",
+    "updatedAt": "2026-10-19T22:07:14.550Z"
   },
   {
     "id": "il_osem_soup_mandeln",
@@ -904,8 +904,8 @@
     "locationType": "רשתות שיווק ומכולות בכל הארץ",
     "region": "ארצי",
     "verified": true,
-    "createdAt": "2026-10-24T23:51:49.447Z",
-    "updatedAt": "2026-10-24T23:51:49.447Z"
+    "createdAt": "2026-10-19T22:07:14.550Z",
+    "updatedAt": "2026-10-19T22:07:14.550Z"
   },
   {
     "id": "il_osem_apropos_classic",
@@ -933,8 +933,8 @@
     "locationType": "רשתות שיווק ומכולות בכל הארץ",
     "region": "ארצי",
     "verified": true,
-    "createdAt": "2026-10-24T23:51:49.447Z",
-    "updatedAt": "2026-10-24T23:51:49.447Z"
+    "createdAt": "2026-10-19T22:07:14.550Z",
+    "updatedAt": "2026-10-19T22:07:14.550Z"
   },
   {
     "id": "il_osem_ptitim_classic",
@@ -961,8 +961,8 @@
     "locationType": "רשתות שיווק ומכולות בכל הארץ",
     "region": "ארצי",
     "verified": true,
-    "createdAt": "2026-10-24T23:51:49.447Z",
-    "updatedAt": "2026-10-24T23:51:49.447Z"
+    "createdAt": "2026-10-19T22:07:14.550Z",
+    "updatedAt": "2026-10-19T22:07:14.550Z"
   },
   {
     "id": "il_elite_turkish_coffee",
@@ -988,8 +988,8 @@
     "locationType": "רשתות שיווק ומכולות בכל הארץ",
     "region": "ארצי",
     "verified": true,
-    "createdAt": "2026-10-24T23:51:49.447Z",
-    "updatedAt": "2026-10-24T23:51:49.447Z"
+    "createdAt": "2026-10-19T22:07:14.550Z",
+    "updatedAt": "2026-10-19T22:07:14.550Z"
   },
   {
     "id": "il_elite_instant_coffee",
@@ -1014,8 +1014,8 @@
     "locationType": "רשתות שיווק ומכולות בכל הארץ",
     "region": "ארצי",
     "verified": true,
-    "createdAt": "2026-10-24T23:51:49.447Z",
-    "updatedAt": "2026-10-24T23:51:49.447Z"
+    "createdAt": "2026-10-19T22:07:14.550Z",
+    "updatedAt": "2026-10-19T22:07:14.550Z"
   },
   {
     "id": "il_elite_cow_chocolate_milk",
@@ -1040,8 +1040,8 @@
     "locationType": "רשתות שיווק ומכולות בכל הארץ",
     "region": "ארצי",
     "verified": true,
-    "createdAt": "2026-10-24T23:51:49.447Z",
-    "updatedAt": "2026-10-24T23:51:49.447Z"
+    "createdAt": "2026-10-19T22:07:14.550Z",
+    "updatedAt": "2026-10-19T22:07:14.550Z"
   },
   {
     "id": "il_elite_pesek_zman",
@@ -1065,8 +1065,8 @@
     "locationType": "רשתות שיווק ומכולות בכל הארץ",
     "region": "ארצי",
     "verified": true,
-    "createdAt": "2026-10-24T23:51:49.447Z",
-    "updatedAt": "2026-10-24T23:51:49.447Z"
+    "createdAt": "2026-10-19T22:07:14.550Z",
+    "updatedAt": "2026-10-19T22:07:14.550Z"
   },
   {
     "id": "il_elite_mekupelet",
@@ -1091,8 +1091,8 @@
     "locationType": "רשתות שיווק ומכולות בכל הארץ",
     "region": "ארצי",
     "verified": true,
-    "createdAt": "2026-10-24T23:51:49.447Z",
-    "updatedAt": "2026-10-24T23:51:49.447Z"
+    "createdAt": "2026-10-19T22:07:14.550Z",
+    "updatedAt": "2026-10-19T22:07:14.550Z"
   },
   {
     "id": "il_elite_taami",
@@ -1116,8 +1116,8 @@
     "locationType": "רשתות שיווק ומכולות בכל הארץ",
     "region": "ארצי",
     "verified": true,
-    "createdAt": "2026-10-24T23:51:49.447Z",
-    "updatedAt": "2026-10-24T23:51:49.447Z"
+    "createdAt": "2026-10-19T22:07:14.550Z",
+    "updatedAt": "2026-10-19T22:07:14.550Z"
   },
   {
     "id": "il_elite_tapuchips_classic",
@@ -1143,8 +1143,8 @@
     "locationType": "רשתות שיווק ומכולות בכל הארץ",
     "region": "ארצי",
     "verified": true,
-    "createdAt": "2026-10-24T23:51:49.447Z",
-    "updatedAt": "2026-10-24T23:51:49.447Z"
+    "createdAt": "2026-10-19T22:07:14.550Z",
+    "updatedAt": "2026-10-19T22:07:14.550Z"
   },
   {
     "id": "il_telma_kariot_nougat",
@@ -1170,8 +1170,8 @@
     "locationType": "רשתות שיווק ומכולות בכל הארץ",
     "region": "ארצי",
     "verified": true,
-    "createdAt": "2026-10-24T23:51:49.447Z",
-    "updatedAt": "2026-10-24T23:51:49.447Z"
+    "createdAt": "2026-10-19T22:07:14.550Z",
+    "updatedAt": "2026-10-19T22:07:14.550Z"
   },
   {
     "id": "il_telma_cornflakes_champions",
@@ -1197,8 +1197,8 @@
     "locationType": "רשתות שיווק ומכולות בכל הארץ",
     "region": "ארצי",
     "verified": true,
-    "createdAt": "2026-10-24T23:51:49.447Z",
-    "updatedAt": "2026-10-24T23:51:49.447Z"
+    "createdAt": "2026-10-19T22:07:14.550Z",
+    "updatedAt": "2026-10-19T22:07:14.550Z"
   },
   {
     "id": "il_tivall_corn_schnitzel",
@@ -1224,8 +1224,8 @@
     "locationType": "רשתות שיווק ומכולות בכל הארץ",
     "region": "ארצי",
     "verified": true,
-    "createdAt": "2026-10-24T23:51:49.447Z",
-    "updatedAt": "2026-10-24T23:51:49.447Z"
+    "createdAt": "2026-10-19T22:07:14.550Z",
+    "updatedAt": "2026-10-19T22:07:14.550Z"
   },
   {
     "id": "il_tivall_corn_schnitzel_light",
@@ -1251,8 +1251,8 @@
     "locationType": "רשתות שיווק ומכולות בכל הארץ",
     "region": "ארצי",
     "verified": true,
-    "createdAt": "2026-10-24T23:51:49.447Z",
-    "updatedAt": "2026-10-24T23:51:49.447Z"
+    "createdAt": "2026-10-19T22:07:14.550Z",
+    "updatedAt": "2026-10-19T22:07:14.550Z"
   },
   {
     "id": "il_tivall_veggie_schnitzel",
@@ -1278,8 +1278,8 @@
     "locationType": "רשתות שיווק ומכולות בכל הארץ",
     "region": "ארצי",
     "verified": true,
-    "createdAt": "2026-10-24T23:51:49.447Z",
-    "updatedAt": "2026-10-24T23:51:49.447Z"
+    "createdAt": "2026-10-19T22:07:14.550Z",
+    "updatedAt": "2026-10-19T22:07:14.550Z"
   },
   {
     "id": "il_beithashita_pickles_salt",
@@ -1306,8 +1306,8 @@
     "locationType": "רשתות שיווק ומכולות בכל הארץ",
     "region": "ארצי",
     "verified": true,
-    "createdAt": "2026-10-24T23:51:49.447Z",
-    "updatedAt": "2026-10-24T23:51:49.447Z"
+    "createdAt": "2026-10-19T22:07:14.550Z",
+    "updatedAt": "2026-10-19T22:07:14.550Z"
   },
   {
     "id": "il_beithashita_olives_syrian",
@@ -1333,8 +1333,8 @@
     "locationType": "רשתות שיווק ומכולות בכל הארץ",
     "region": "ארצי",
     "verified": true,
-    "createdAt": "2026-10-24T23:51:49.447Z",
-    "updatedAt": "2026-10-24T23:51:49.447Z"
+    "createdAt": "2026-10-19T22:07:14.550Z",
+    "updatedAt": "2026-10-19T22:07:14.550Z"
   },
   {
     "id": "il_condiment_schug_green",
@@ -1360,8 +1360,8 @@
     "locationType": "מכולות ושווקים בכל הארץ",
     "region": "ארצי",
     "verified": true,
-    "createdAt": "2026-10-24T23:51:49.447Z",
-    "updatedAt": "2026-10-24T23:51:49.447Z"
+    "createdAt": "2026-10-19T22:07:14.550Z",
+    "updatedAt": "2026-10-19T22:07:14.550Z"
   },
   {
     "id": "il_condiment_amba_authentic",
@@ -1387,8 +1387,8 @@
     "locationType": "פלאפליות, שווארמיות וסופרים",
     "region": "ארצי",
     "verified": true,
-    "createdAt": "2026-10-24T23:51:49.447Z",
-    "updatedAt": "2026-10-24T23:51:49.447Z"
+    "createdAt": "2026-10-19T22:07:14.550Z",
+    "updatedAt": "2026-10-19T22:07:14.550Z"
   },
   {
     "id": "il_tirat_zvi_turkey_honey",
@@ -1415,8 +1415,8 @@
     "locationType": "רשתות שיווק ומעדניות",
     "region": "ארצי",
     "verified": true,
-    "createdAt": "2026-10-24T23:51:49.447Z",
-    "updatedAt": "2026-10-24T23:51:49.447Z"
+    "createdAt": "2026-10-19T22:07:14.550Z",
+    "updatedAt": "2026-10-19T22:07:14.550Z"
   },
   {
     "id": "il_yechiam_kabanos",
@@ -1441,8 +1441,8 @@
     "locationType": "רשתות שיווק ומעדניות",
     "region": "ארצי",
     "verified": true,
-    "createdAt": "2026-10-24T23:51:49.447Z",
-    "updatedAt": "2026-10-24T23:51:49.447Z"
+    "createdAt": "2026-10-19T22:07:14.550Z",
+    "updatedAt": "2026-10-19T22:07:14.550Z"
   },
   {
     "id": "il_sugat_persian_rice",
@@ -1469,8 +1469,8 @@
     "locationType": "רשתות שיווק ומכולות בכל הארץ",
     "region": "ארצי",
     "verified": true,
-    "createdAt": "2026-10-24T23:51:49.447Z",
-    "updatedAt": "2026-10-24T23:51:49.447Z"
+    "createdAt": "2026-10-19T22:07:14.550Z",
+    "updatedAt": "2026-10-19T22:07:14.550Z"
   },
   {
     "id": "il_sugat_red_lentils",
@@ -1497,8 +1497,8 @@
     "locationType": "רשתות שיווק ומכולות בכל הארץ",
     "region": "ארצי",
     "verified": true,
-    "createdAt": "2026-10-24T23:51:49.447Z",
-    "updatedAt": "2026-10-24T23:51:49.447Z"
+    "createdAt": "2026-10-19T22:07:14.550Z",
+    "updatedAt": "2026-10-19T22:07:14.550Z"
   },
   {
     "id": "il_achva_tahini_raw_whole",
@@ -1525,8 +1525,8 @@
     "locationType": "רשתות שיווק ומכולות בכל הארץ",
     "region": "ארצי",
     "verified": true,
-    "createdAt": "2026-10-24T23:51:49.447Z",
-    "updatedAt": "2026-10-24T23:51:49.447Z"
+    "createdAt": "2026-10-19T22:07:14.550Z",
+    "updatedAt": "2026-10-19T22:07:14.550Z"
   },
   {
     "id": "il_achva_halva_vanilla",
@@ -1552,8 +1552,8 @@
     "locationType": "רשתות שיווק ומכולות בכל הארץ",
     "region": "ארצי",
     "verified": true,
-    "createdAt": "2026-10-24T23:51:49.447Z",
-    "updatedAt": "2026-10-24T23:51:49.447Z"
+    "createdAt": "2026-10-19T22:07:14.550Z",
+    "updatedAt": "2026-10-19T22:07:14.550Z"
   },
   {
     "id": "il_silan_pure_dates",
@@ -1579,8 +1579,8 @@
     "locationType": "רשתות שיווק ומכולות בכל הארץ",
     "region": "ארצי",
     "verified": true,
-    "createdAt": "2026-10-24T23:51:49.447Z",
-    "updatedAt": "2026-10-24T23:51:49.447Z"
+    "createdAt": "2026-10-19T22:07:14.550Z",
+    "updatedAt": "2026-10-19T22:07:14.550Z"
   },
   {
     "id": "il_angel_pita_standard",
@@ -1606,8 +1606,8 @@
     "locationType": "מאפיות וסופרמרקטים",
     "region": "ארצי",
     "verified": true,
-    "createdAt": "2026-10-24T23:51:49.447Z",
-    "updatedAt": "2026-10-24T23:51:49.447Z"
+    "createdAt": "2026-10-19T22:07:14.550Z",
+    "updatedAt": "2026-10-19T22:07:14.550Z"
   },
   {
     "id": "il_angel_pita_whole_wheat",
@@ -1634,8 +1634,8 @@
     "locationType": "מאפיות וסופרמרקטים",
     "region": "ארצי",
     "verified": true,
-    "createdAt": "2026-10-24T23:51:49.447Z",
-    "updatedAt": "2026-10-24T23:51:49.447Z"
+    "createdAt": "2026-10-19T22:07:14.550Z",
+    "updatedAt": "2026-10-19T22:07:14.550Z"
   },
   {
     "id": "il_berman_challah_shabbat",
@@ -1660,8 +1660,8 @@
     "locationType": "מאפיות וסופרמרקטים",
     "region": "ארצי",
     "verified": true,
-    "createdAt": "2026-10-24T23:51:49.447Z",
-    "updatedAt": "2026-10-24T23:51:49.447Z"
+    "createdAt": "2026-10-19T22:07:14.550Z",
+    "updatedAt": "2026-10-19T22:07:14.550Z"
   },
   {
     "id": "il_bourekas_cheese",
@@ -1686,8 +1686,8 @@
     "locationType": "מאפיות בכל הארץ",
     "region": "ארצי",
     "verified": true,
-    "createdAt": "2026-10-24T23:51:49.447Z",
-    "updatedAt": "2026-10-24T23:51:49.447Z"
+    "createdAt": "2026-10-19T22:07:14.550Z",
+    "updatedAt": "2026-10-19T22:07:14.550Z"
   },
   {
     "id": "il_bourekas_potato",
@@ -1712,8 +1712,8 @@
     "locationType": "מאפיות בכל הארץ",
     "region": "ארצי",
     "verified": true,
-    "createdAt": "2026-10-24T23:51:49.447Z",
-    "updatedAt": "2026-10-24T23:51:49.447Z"
+    "createdAt": "2026-10-19T22:07:14.550Z",
+    "updatedAt": "2026-10-19T22:07:14.550Z"
   },
   {
     "id": "il_eatery_hakosem_falafel_pita",
@@ -1740,8 +1740,8 @@
     "region": "תל אביב וגוש דן",
     "address": "שלמה המלך 1, תל אביב",
     "verified": true,
-    "createdAt": "2026-10-24T23:51:49.447Z",
-    "updatedAt": "2026-10-24T23:51:49.447Z"
+    "createdAt": "2026-10-19T22:07:14.550Z",
+    "updatedAt": "2026-10-19T22:07:14.550Z"
   },
   {
     "id": "il_eatery_hakosem_shawarma_pita",
@@ -1768,8 +1768,8 @@
     "region": "תל אביב וגוש דן",
     "address": "שלמה המלך 1, תל אביב",
     "verified": true,
-    "createdAt": "2026-10-24T23:51:49.447Z",
-    "updatedAt": "2026-10-24T23:51:49.447Z"
+    "createdAt": "2026-10-19T22:07:14.550Z",
+    "updatedAt": "2026-10-19T22:07:14.550Z"
   },
   {
     "id": "il_eatery_abu_hassan_jaffa_triple",
@@ -1796,8 +1796,8 @@
     "region": "תל אביב וגוש דן",
     "address": "הדולפין 1, יפו",
     "verified": true,
-    "createdAt": "2026-10-24T23:51:49.447Z",
-    "updatedAt": "2026-10-24T23:51:49.447Z"
+    "createdAt": "2026-10-19T22:07:14.550Z",
+    "updatedAt": "2026-10-19T22:07:14.550Z"
   },
   {
     "id": "il_eatery_sabich_frishman",
@@ -1824,8 +1824,8 @@
     "region": "תל אביב וגוש דן",
     "address": "פרישמן 42, תל אביב",
     "verified": true,
-    "createdAt": "2026-10-24T23:51:49.447Z",
-    "updatedAt": "2026-10-24T23:51:49.447Z"
+    "createdAt": "2026-10-19T22:07:14.550Z",
+    "updatedAt": "2026-10-19T22:07:14.550Z"
   },
   {
     "id": "il_eatery_sabich_oved_givatayim",
@@ -1852,8 +1852,8 @@
     "region": "תל אביב וגוש דן",
     "address": "סירקין 7, גבעתיים",
     "verified": true,
-    "createdAt": "2026-10-24T23:51:49.447Z",
-    "updatedAt": "2026-10-24T23:51:49.447Z"
+    "createdAt": "2026-10-19T22:07:14.550Z",
+    "updatedAt": "2026-10-19T22:07:14.550Z"
   },
   {
     "id": "il_eatery_emil_shawarma_haifa",
@@ -1879,8 +1879,8 @@
     "region": "חיפה והקריות",
     "address": "דרך אלנבי 33, חיפה",
     "verified": true,
-    "createdAt": "2026-10-24T23:51:49.447Z",
-    "updatedAt": "2026-10-24T23:51:49.447Z"
+    "createdAt": "2026-10-19T22:07:14.550Z",
+    "updatedAt": "2026-10-19T22:07:14.550Z"
   },
   {
     "id": "il_eatery_hazan_shawarma_haifa",
@@ -1906,8 +1906,8 @@
     "region": "חיפה והקריות",
     "address": "דרך יפו 43, חיפה",
     "verified": true,
-    "createdAt": "2026-10-24T23:51:49.447Z",
-    "updatedAt": "2026-10-24T23:51:49.447Z"
+    "createdAt": "2026-10-19T22:07:14.550Z",
+    "updatedAt": "2026-10-19T22:07:14.550Z"
   },
   {
     "id": "il_eatery_jasmino_pita_pargiot",
@@ -1933,8 +1933,8 @@
     "region": "תל אביב וגוש דן",
     "address": "אלנבי 97, תל אביב",
     "verified": true,
-    "createdAt": "2026-10-24T23:51:49.447Z",
-    "updatedAt": "2026-10-24T23:51:49.447Z"
+    "createdAt": "2026-10-19T22:07:14.550Z",
+    "updatedAt": "2026-10-19T22:07:14.550Z"
   },
   {
     "id": "il_eatery_jasmino_kebab_spicy",
@@ -1960,8 +1960,8 @@
     "region": "תל אביב וגוש דן",
     "address": "אלנבי 97, תל אביב",
     "verified": true,
-    "createdAt": "2026-10-24T23:51:49.447Z",
-    "updatedAt": "2026-10-24T23:51:49.447Z"
+    "createdAt": "2026-10-19T22:07:14.550Z",
+    "updatedAt": "2026-10-19T22:07:14.550Z"
   },
   {
     "id": "il_eatery_miznon_cauliflower",
@@ -1988,8 +1988,8 @@
     "region": "תל אביב וגוש דן",
     "address": "אבן גבירול 23, תל אביב",
     "verified": true,
-    "createdAt": "2026-10-24T23:51:49.447Z",
-    "updatedAt": "2026-10-24T23:51:49.447Z"
+    "createdAt": "2026-10-19T22:07:14.550Z",
+    "updatedAt": "2026-10-19T22:07:14.550Z"
   },
   {
     "id": "il_eatery_vitrina_butler_burger",
@@ -2014,8 +2014,8 @@
     "region": "תל אביב וגוש דן",
     "address": "לילינבלום 40, תל אביב",
     "verified": true,
-    "createdAt": "2026-10-24T23:51:49.447Z",
-    "updatedAt": "2026-10-24T23:51:49.447Z"
+    "createdAt": "2026-10-19T22:07:14.550Z",
+    "updatedAt": "2026-10-19T22:07:14.550Z"
   },
   {
     "id": "il_eatery_shakshuka_carmel",
@@ -2042,8 +2042,8 @@
     "region": "תל אביב וגוש דן",
     "address": "שוק הכרמל, תל אביב",
     "verified": true,
-    "createdAt": "2026-10-24T23:51:49.447Z",
-    "updatedAt": "2026-10-24T23:51:49.447Z"
+    "createdAt": "2026-10-19T22:07:14.550Z",
+    "updatedAt": "2026-10-19T22:07:14.550Z"
   },
   {
     "id": "il_eatery_azura_jerusalem_oxtail",
@@ -2070,8 +2070,8 @@
     "region": "ירושלים והסביבה",
     "address": "שוק מחנה יהודה, ירושלים",
     "verified": true,
-    "createdAt": "2026-10-24T23:51:49.447Z",
-    "updatedAt": "2026-10-24T23:51:49.447Z"
+    "createdAt": "2026-10-19T22:07:14.550Z",
+    "updatedAt": "2026-10-19T22:07:14.550Z"
   },
   {
     "id": "il_eatery_marzipan_rugelach",
@@ -2098,8 +2098,8 @@
     "region": "ירושלים והסביבה",
     "address": "אגריפס 44, ירושלים",
     "verified": true,
-    "createdAt": "2026-10-24T23:51:49.447Z",
-    "updatedAt": "2026-10-24T23:51:49.447Z"
+    "createdAt": "2026-10-19T22:07:14.550Z",
+    "updatedAt": "2026-10-19T22:07:14.550Z"
   },
   {
     "id": "il_eatery_aroma_israeli_breakfast",
@@ -2125,8 +2125,8 @@
     "locationType": "רשת בתי קפה ארצית",
     "region": "ארצי",
     "verified": true,
-    "createdAt": "2026-10-24T23:51:49.447Z",
-    "updatedAt": "2026-10-24T23:51:49.447Z"
+    "createdAt": "2026-10-19T22:07:14.550Z",
+    "updatedAt": "2026-10-19T22:07:14.550Z"
   },
   {
     "id": "il_eatery_aroma_ice_aroma",
@@ -2151,8 +2151,8 @@
     "locationType": "רשת בתי קפה ארצית",
     "region": "ארצי",
     "verified": true,
-    "createdAt": "2026-10-24T23:51:49.447Z",
-    "updatedAt": "2026-10-24T23:51:49.447Z"
+    "createdAt": "2026-10-19T22:07:14.550Z",
+    "updatedAt": "2026-10-19T22:07:14.550Z"
   },
   {
     "id": "il_eatery_golda_salted_pretzel",
@@ -2177,8 +2177,8 @@
     "locationType": "רשת גלידריות ארצית",
     "region": "ארצי",
     "verified": true,
-    "createdAt": "2026-10-24T23:51:49.447Z",
-    "updatedAt": "2026-10-24T23:51:49.447Z"
+    "createdAt": "2026-10-19T22:07:14.550Z",
+    "updatedAt": "2026-10-19T22:07:14.550Z"
   },
   {
     "id": "il_eatery_fricasse_ramla",
@@ -2205,8 +2205,8 @@
     "region": "השפלה ודרום",
     "address": "שוק רמלה",
     "verified": true,
-    "createdAt": "2026-10-24T23:51:49.447Z",
-    "updatedAt": "2026-10-24T23:51:49.447Z"
+    "createdAt": "2026-10-19T22:07:14.550Z",
+    "updatedAt": "2026-10-19T22:07:14.550Z"
   },
   {
     "id": "il_eatery_knafeh_nazareth",
@@ -2232,8 +2232,8 @@
     "region": "גליל ועמקים",
     "address": "רחוב פאולוס השישי, נצרת",
     "verified": true,
-    "createdAt": "2026-10-24T23:51:49.447Z",
-    "updatedAt": "2026-10-24T23:51:49.447Z"
+    "createdAt": "2026-10-19T22:07:14.550Z",
+    "updatedAt": "2026-10-19T22:07:14.550Z"
   },
   {
     "id": "il_dish_chicken_schnitzel_homemade",
@@ -2259,8 +2259,8 @@
     "locationType": "מטבח ביתי / מסעדות פועלים",
     "region": "ארצי",
     "verified": true,
-    "createdAt": "2026-10-24T23:51:49.447Z",
-    "updatedAt": "2026-10-24T23:51:49.447Z"
+    "createdAt": "2026-10-19T22:07:14.550Z",
+    "updatedAt": "2026-10-19T22:07:14.550Z"
   },
   {
     "id": "il_dish_pargiot_skewers",
@@ -2287,8 +2287,8 @@
     "locationType": "שיפודיות ומטבח ביתי",
     "region": "ארצי",
     "verified": true,
-    "createdAt": "2026-10-24T23:51:49.447Z",
-    "updatedAt": "2026-10-24T23:51:49.447Z"
+    "createdAt": "2026-10-19T22:07:14.550Z",
+    "updatedAt": "2026-10-19T22:07:14.550Z"
   },
   {
     "id": "il_dish_chamin_cholent_shabbat",
@@ -2314,8 +2314,8 @@
     "locationType": "מטבח ביתי / שוק",
     "region": "ארצי",
     "verified": true,
-    "createdAt": "2026-10-24T23:51:49.447Z",
-    "updatedAt": "2026-10-24T23:51:49.447Z"
+    "createdAt": "2026-10-19T22:07:14.550Z",
+    "updatedAt": "2026-10-19T22:07:14.550Z"
   },
   {
     "id": "il_dish_jachnun_yemenite",
@@ -2340,8 +2340,8 @@
     "locationType": "מזללות שבת ומטבח ביתי",
     "region": "ארצי",
     "verified": true,
-    "createdAt": "2026-10-24T23:51:49.447Z",
-    "updatedAt": "2026-10-24T23:51:49.447Z"
+    "createdAt": "2026-10-19T22:07:14.550Z",
+    "updatedAt": "2026-10-19T22:07:14.550Z"
   },
   {
     "id": "il_dish_chraime_moroccan_fish",
@@ -2368,8 +2368,8 @@
     "locationType": "מטבח ביתי ומסעדות מזרחיות",
     "region": "ארצי",
     "verified": true,
-    "createdAt": "2026-10-24T23:51:49.447Z",
-    "updatedAt": "2026-10-24T23:51:49.447Z"
+    "createdAt": "2026-10-19T22:07:14.550Z",
+    "updatedAt": "2026-10-19T22:07:14.550Z"
   },
   {
     "id": "il_dish_israeli_chopped_salad",
@@ -2396,8 +2396,282 @@
     "locationType": "סלט לאומי בכל ארוחה",
     "region": "ארצי",
     "verified": true,
-    "createdAt": "2026-10-24T23:51:49.447Z",
-    "updatedAt": "2026-10-24T23:51:49.447Z"
+    "createdAt": "2026-10-19T22:07:14.550Z",
+    "updatedAt": "2026-10-19T22:07:14.550Z"
+  },
+  {
+    "id": "il_eatery_port_said_tlv",
+    "name": "פורט סעיד תל אביב - מסבחה שעועית לימה חמה",
+    "nameEn": "Port Sa'id Tel Aviv - Warm Lima Beans Masabaha",
+    "brand": "פורט סעיד (אייל שני)",
+    "category": "street_food",
+    "categoryName": "אוכל רחוב ישראלי אותנטי",
+    "unitName": "מנה עם חלה (380 גרם)",
+    "defaultGrams": 380,
+    "calories": 540,
+    "protein": 22,
+    "carbs": 64,
+    "fat": 23,
+    "fiber": 12,
+    "sodium": 680,
+    "sugar": 3.5,
+    "dietaryTags": [
+      "טבעוני",
+      "מטבח ישראלי עכשווי"
+    ],
+    "locationType": "גסטרו-בר פופולרי",
+    "region": "תל אביב וגוש דן",
+    "address": "הר סיני 5, תל אביב",
+    "verified": true,
+    "createdAt": "2026-10-19T22:10:07.971Z",
+    "updatedAt": "2026-10-19T22:10:07.971Z"
+  },
+  {
+    "id": "il_eatery_hummus_ashkara_tlv",
+    "name": "חומוס אשכרה תל אביב - חומוס פול קומפלט",
+    "nameEn": "Hummus Ashkara Tel Aviv - Complete Hummus Ful",
+    "brand": "חומוס אשכרה",
+    "category": "hummus_falafel",
+    "categoryName": "חומוסיות ופלאפל מסורתי",
+    "unitName": "צלחת עם 2 פיתות (460 גרם)",
+    "defaultGrams": 460,
+    "calories": 690,
+    "protein": 27,
+    "carbs": 68,
+    "fat": 36,
+    "fiber": 15,
+    "sodium": 890,
+    "sugar": 2.2,
+    "dietaryTags": [
+      "טבעוני",
+      "כשר",
+      "מוסד תל אביבי ותיק"
+    ],
+    "locationType": "חומוסייה מיתולוגית",
+    "region": "תל אביב וגוש דן",
+    "address": "ירמיהו 45, תל אביב",
+    "verified": true,
+    "createdAt": "2026-10-19T22:10:07.971Z",
+    "updatedAt": "2026-10-19T22:10:07.971Z"
+  },
+  {
+    "id": "il_eatery_shawarma_shemesh_rg",
+    "name": "שווארמה שמש רמת גן - הודו נקבה בפיתה",
+    "nameEn": "Shawarma Shemesh Ramat Gan - Turkey Shawarma Pita",
+    "brand": "שווארמה שמש",
+    "category": "shawarma_meat",
+    "categoryName": "שווארמה, שיפודים ובשרים",
+    "unitName": "פיתה מלאה (360 גרם)",
+    "defaultGrams": 360,
+    "calories": 770,
+    "protein": 47,
+    "carbs": 55,
+    "fat": 39,
+    "fiber": 4,
+    "sodium": 1120,
+    "sugar": 3,
+    "dietaryTags": [
+      "כשר בשרי",
+      "עשיר בחלבון"
+    ],
+    "locationType": "שווארמייה מקומית",
+    "region": "תל אביב וגוש דן",
+    "address": "ז'בוטינסקי 120, רמת גן",
+    "verified": true,
+    "createdAt": "2026-10-19T22:10:07.971Z",
+    "updatedAt": "2026-10-19T22:10:07.971Z"
+  },
+  {
+    "id": "il_eatery_uri_buri_akko_fish",
+    "name": "אורי בורי עכו - פילה לברק צרוב עם שמן זית ולימון",
+    "nameEn": "Uri Buri Old Acre - Seared Sea Bass Fillet",
+    "brand": "אורי בורי",
+    "category": "healthy_fitness",
+    "categoryName": "תזונת ספורט, ירקות ובריאות",
+    "unitName": "פילה דג ים (220 גרם)",
+    "defaultGrams": 220,
+    "calories": 295,
+    "protein": 36,
+    "carbs": 2,
+    "fat": 16,
+    "fiber": 0.5,
+    "sodium": 380,
+    "sugar": 0.5,
+    "dietaryTags": [
+      "עשיר בחלבון",
+      "אומגה 3",
+      "מסעדת שף דגים בינלאומית"
+    ],
+    "locationType": "מסעדת דגים מובחרת",
+    "region": "גליל ועמקים",
+    "address": "כיכר ההגנה, עכו העתיקה",
+    "verified": true,
+    "createdAt": "2026-10-19T22:10:07.971Z",
+    "updatedAt": "2026-10-19T22:10:07.971Z"
+  },
+  {
+    "id": "il_retail_man_wafers_chocolate",
+    "name": "מן ופלים שוקולד פריכים מובחרים",
+    "nameEn": "Man Crispy Chocolate Wafers",
+    "brand": "מן",
+    "category": "sweets_desserts",
+    "categoryName": "קינוחים, גלידות ומתוקים",
+    "unitName": "2 ופלים (30 גרם)",
+    "defaultGrams": 30,
+    "calories": 512,
+    "protein": 4.8,
+    "carbs": 68,
+    "fat": 25,
+    "fiber": 2.5,
+    "sodium": 120,
+    "sugar": 44,
+    "dietaryTags": [
+      "טבעוני",
+      "כשר פרווה",
+      "בד\"ץ העדה החרדית",
+      "נוסטלגיה ישראלית"
+    ],
+    "locationType": "רשתות שיווק ומכולות בכל הארץ",
+    "region": "ארצי",
+    "verified": true,
+    "createdAt": "2026-10-19T22:10:07.971Z",
+    "updatedAt": "2026-10-19T22:10:07.971Z"
+  },
+  {
+    "id": "il_retail_wissotzky_green_tea",
+    "name": "ויסוצקי תה ירוק סיני קלאסי עשיר בנוגדי חמצון",
+    "nameEn": "Wissotzky Classic Chinese Green Tea",
+    "brand": "ויסוצקי",
+    "category": "supermarket_staples",
+    "categoryName": "מזווה ישראלי, דגנים וקטניות",
+    "unitName": "ספל תה (250 מ\"ל)",
+    "defaultGrams": 250,
+    "calories": 1,
+    "protein": 0.1,
+    "carbs": 0.2,
+    "fat": 0,
+    "fiber": 0,
+    "sodium": 1,
+    "sugar": 0,
+    "dietaryTags": [
+      "טבעוני",
+      "כשר פרווה",
+      "בד\"ץ",
+      "0 קלוריות",
+      "נוגדי חמצון"
+    ],
+    "locationType": "רשתות שיווק ומכולות בכל הארץ",
+    "region": "ארצי",
+    "verified": true,
+    "createdAt": "2026-10-19T22:10:07.971Z",
+    "updatedAt": "2026-10-19T22:10:07.971Z"
+  },
+  {
+    "id": "il_retail_prigat_orange_juice",
+    "name": "פריגת מיץ תפוזים סחוט טבעי 100%",
+    "nameEn": "Prigat 100% Pure Squeezed Orange Juice",
+    "brand": "פריגת",
+    "category": "supermarket_staples",
+    "categoryName": "מזווה ישראלי, דגנים וקטניות",
+    "unitName": "כוס (200 מ\"ל)",
+    "defaultGrams": 200,
+    "calories": 45,
+    "protein": 0.7,
+    "carbs": 10.5,
+    "fat": 0.1,
+    "fiber": 0.4,
+    "sodium": 2,
+    "sugar": 9.8,
+    "dietaryTags": [
+      "טבעוני",
+      "כשר פרווה",
+      "ויטמין C טבעי"
+    ],
+    "locationType": "רשתות שיווק ומכולות בכל הארץ",
+    "region": "ארצי",
+    "verified": true,
+    "createdAt": "2026-10-19T22:10:07.971Z",
+    "updatedAt": "2026-10-19T22:10:07.971Z"
+  },
+  {
+    "id": "il_eatery_falafel_ Michel_haifa",
+    "name": "פלאפל מישל ואדי ניסנאס חיפה",
+    "nameEn": "Falafel Michel Wadi Nisnas Haifa",
+    "brand": "פלאפל מישל",
+    "category": "hummus_falafel",
+    "categoryName": "חומוסיות ופלאפל מסורתי",
+    "unitName": "מנה בפיתה (350 גרם)",
+    "defaultGrams": 350,
+    "calories": 610,
+    "protein": 18,
+    "carbs": 74,
+    "fat": 26,
+    "fiber": 9,
+    "sodium": 820,
+    "sugar": 4,
+    "dietaryTags": [
+      "טבעוני",
+      "מוסד חיפאי אותנטי"
+    ],
+    "locationType": "פלאפלייה מקומית",
+    "region": "חיפה והקריות",
+    "address": "ואדי ניסנאס, חיפה",
+    "verified": true,
+    "createdAt": "2026-10-19T22:10:07.971Z",
+    "updatedAt": "2026-10-19T22:10:07.971Z"
+  },
+  {
+    "id": "il_dish_malawach_fried",
+    "name": "מלאווח פריך מטוגן עם ביצה חומה ורסק",
+    "nameEn": "Crispy Fried Malawach with Brown Egg & Tomato Dip",
+    "brand": "מטבח תימני",
+    "category": "bakery_pastry",
+    "categoryName": "מאפיות, בורקסים ולחמים",
+    "unitName": "יחידה (200 גרם)",
+    "defaultGrams": 200,
+    "calories": 650,
+    "protein": 11,
+    "carbs": 68,
+    "fat": 37,
+    "fiber": 3,
+    "sodium": 590,
+    "sugar": 4,
+    "dietaryTags": [
+      "צמחוני",
+      "כשר"
+    ],
+    "locationType": "מטבח ביתי ומסעדות שבת",
+    "region": "ארצי",
+    "verified": true,
+    "createdAt": "2026-10-19T22:10:07.971Z",
+    "updatedAt": "2026-10-19T22:10:07.971Z"
+  },
+  {
+    "id": "il_dish_knafeh_jaffa",
+    "name": "כנאפה יפו חמה עם גלידת עיזים טורקית",
+    "nameEn": "Hot Jaffa Knafeh with Goat Turkish Ice Cream",
+    "brand": "ממתקי יפו",
+    "category": "sweets_desserts",
+    "categoryName": "קינוחים, גלידות ומתוקים",
+    "unitName": "מנה אישית (180 גרם)",
+    "defaultGrams": 180,
+    "calories": 520,
+    "protein": 13.5,
+    "carbs": 64,
+    "fat": 23,
+    "fiber": 2.8,
+    "sodium": 290,
+    "sugar": 41,
+    "dietaryTags": [
+      "צמחוני",
+      "קינוח אוריינטלי"
+    ],
+    "locationType": "קונדיטוריה מזרחית",
+    "region": "תל אביב וגוש דן",
+    "address": "יפת 30, יפו",
+    "verified": true,
+    "createdAt": "2026-10-19T22:10:07.971Z",
+    "updatedAt": "2026-10-19T22:10:07.971Z"
   }
 ];
   

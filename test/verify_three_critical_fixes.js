@@ -41,7 +41,8 @@ const rulesContent = fs.readFileSync(path.resolve('firestore.rules'), 'utf8');
 // Must check isCoachAccount with request.auth.uid == coachId
 assert.ok(rulesContent.includes('request.auth.uid == coachId'), 'isCoachAccount must include request.auth.uid == coachId');
 assert.ok(rulesContent.includes('isCoachAccount(request.resource.data.trainerId)'), 'trainerships create must check isCoachAccount');
-assert.ok(rulesContent.includes('isCoachAccount(resource.data.trainerId)'), 'trainerships update must check isCoachAccount');
+assert.ok(rulesContent.includes("hasOpenRequestFrom('trainee', request.resource.data.trainerId, request.resource.data.traineeId)"), 'trainerships may only become active by answering the other side\'s open request');
+assert.ok(!rulesContent.includes("email.matches('^admin@"), 'rules must not trust admin@ email prefixes');
 assert.ok(rulesContent.includes("['id', 'relationId', 'trainerId', 'traineeId', 'status', 'permissions', 'createdAt', 'updatedAt']"), 'isValidTrainership must allow id');
 assert.ok(rulesContent.includes("hasOnlyAllowedFields(data, ['id', 'requestId', 'coachId', 'traineeId', 'coachDisplayName', 'traineeDisplayName', 'initiatedBy', 'status', 'createdAt', 'updatedAt'])"), 'isValidCoachingRequest must allow id and requestId');
 console.log('✅ firestore.rules approval security checks verified!');

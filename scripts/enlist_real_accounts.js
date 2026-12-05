@@ -21,12 +21,17 @@ function getArg(flag, defaultValue) {
 }
 
 const TRAINER_EMAIL = getArg('--trainer-email', 'coach.real@fitpulse.com');
-const TRAINER_PASSWORD = getArg('--trainer-password', 'TrainerPass123!');
+const TRAINER_PASSWORD = getArg('--trainer-password', process.env.FITPULSE_TRAINER_PASSWORD || '');
 const TRAINER_NAME = getArg('--trainer-name', 'Coach Alex Cohen');
 
 const TRAINEE_EMAIL = getArg('--trainee-email', 'trainee.real@fitpulse.com');
-const TRAINEE_PASSWORD = getArg('--trainee-password', 'TraineePass123!');
+const TRAINEE_PASSWORD = getArg('--trainee-password', process.env.FITPULSE_TRAINEE_PASSWORD || '');
 const TRAINEE_NAME = getArg('--trainee-name', 'Jordan Trainee');
+
+if (!TRAINER_PASSWORD || !TRAINEE_PASSWORD) {
+  console.error('Pass --trainer-password and --trainee-password (or set FITPULSE_TRAINER_PASSWORD / FITPULSE_TRAINEE_PASSWORD).');
+  process.exit(1);
+}
 
 // Helper: Firebase Auth Sign-Up or Sign-In
 async function getOrCreateAuthUser(email, password, displayName) {

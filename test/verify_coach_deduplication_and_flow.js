@@ -14,7 +14,8 @@ console.log('✅ firebase-config.js deduplication & real-time subscription metho
 
 // 2. Verify server.js coach connection requests query fix
 const serverJs = fs.readFileSync('server.js', 'utf8');
-assert(serverJs.includes("if (authUser.role === 'coach' || authUser.isTrainer)"), 'server.js must handle coach query without clobbering traineeId with coach UID');
+assert(serverJs.includes("if (ctx.isCoach) coachId = ctx.uid;"), 'server.js must handle coach query without clobbering traineeId with coach UID');
+assert(serverJs.includes("You can only list your own requests"), 'server.js must stop users listing other people\'s connection requests');
 console.log('✅ server.js GET /api/coach/connection-requests query fix verified!');
 
 // 3. Verify app.js deduplication fallback, default placeholder, and subpage refresh

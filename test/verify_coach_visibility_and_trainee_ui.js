@@ -20,12 +20,12 @@ assert.ok(
 
 // Check isCoachAccount in firestore.rules
 assert.ok(
-  firestoreRules.includes("('role' in request.auth.token && request.auth.token.role in ['coach', 'manager', 'trainer'])"),
+  firestoreRules.includes("request.auth.token.get('role', '') in ['coach', 'manager', 'trainer']"),
   'isCoachAccount must check role in auth token'
 );
 assert.ok(
-  firestoreRules.includes("get(/databases/$(database)/documents/users/$(coachId)).data.status in ['active', 'approved', 'pending_approval']"),
-  'isCoachAccount must allow coaches with active/approved/pending_approval status'
+  firestoreRules.includes("coach.get('status', 'active') in ['active', 'approved']"),
+  'isCoachAccount must allow only active/approved coaches (pending coaches cannot act)'
 );
 
 // Check coachDirectory match rules

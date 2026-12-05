@@ -2,7 +2,7 @@
  * CoachMe / FitPulse PWA Service Worker
  * Caches only static shell assets; never caches /api/** or Firebase Auth/Firestore requests.
  */
-const SHELL_CACHE = 'fitpulse-shell-v1';
+const SHELL_CACHE = 'fitpulse-shell-v2';
 const SHELL_ASSETS = [
   '/',
   '/index.html',

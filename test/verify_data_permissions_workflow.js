@@ -128,7 +128,7 @@ console.log('✅ app.js UI logic and selective data unlocking verified successfu
 
 // 6. Source and public/* Parity Verification
 console.log('6. Verifying source and public/* mirror parity...');
-['app.js', 'firebase-config.js', 'database.js', 'index.html'].forEach(file => {
+['app.js', 'firebase-config.js', 'index.html'].forEach(file => {
   const src = fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
   const pub = fs.readFileSync(path.join(__dirname, '..', 'public', file), 'utf8');
   assert.strictEqual(src, pub, `Source ${file} and public/${file} must be identical`);

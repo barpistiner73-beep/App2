@@ -6,7 +6,20 @@
 const fs = require('fs');
 const path = require('path');
 
-const DB_FILE = path.join(__dirname, 'data', 'fitpulse_db.json');
+// Private runtime data (gitignored). FITPULSE_DATA_DIR lets tests use a temp copy.
+const DATA_DIR = process.env.FITPULSE_DATA_DIR || path.join(__dirname, 'data');
+const DB_FILE = path.join(DATA_DIR, 'fitpulse_db.json');
+// Single write/read location for per-trainee files: data/trainees/<id>/
+//   current_stats.json and history <id>/<YYYY-MM>.json
+const TRAINEES_DIR = path.join(DATA_DIR, 'trainees');
+
+function traineeDir(traineeId) {
+  const id = String(traineeId || '');
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(id)) {
+    throw new Error(`Invalid trainee id: ${id.slice(0, 40)}`);
+  }
+  return path.join(TRAINEES_DIR, id);
+}
 
 function formatDateKey(d) {
   const year = d.getFullYear();
@@ -35,7 +48,7 @@ class FitPulseDatabase {
   }
 
   loadFromTraineeFolders() {
-    const traineesDir = path.join(__dirname, 'data', 'trainees');
+    const traineesDir = TRAINEES_DIR;
     if (!fs.existsSync(traineesDir)) return false;
 
     const traineeDirs = fs.readdirSync(traineesDir, { withFileTypes: true })
@@ -627,10 +640,7 @@ class FitPulseDatabase {
       this.data.trainees.push(newTrainee);
     }
 
-    const traineeFolders = [
-      path.join(__dirname, 'data', 'trainees', id),
-      path.join(__dirname, 'data', id)
-    ];
+    const traineeFolders = [traineeDir(id)];
 
     traineeFolders.forEach(dir => {
       const historyDir = path.join(dir, `history ${id}`);
@@ -673,7 +683,6 @@ class FitPulseDatabase {
       };
 
       fs.writeFileSync(path.join(dir, 'current_stats.json'), JSON.stringify(currentStats, null, 2), 'utf8');
-      fs.writeFileSync(path.join(dir, 'current stats.json'), JSON.stringify(currentStats, null, 2), 'utf8');
     });
 
     this.save();
@@ -882,10 +891,7 @@ class FitPulseDatabase {
       const traineeId = report.traineeId;
       const month = report.date.substring(0, 7); // e.g. "2026-10"
 
-      const targetDirs = [
-        path.join(__dirname, 'data', 'trainees', traineeId, `history ${traineeId}`),
-        path.join(__dirname, 'data', traineeId, `history ${traineeId}`)
-      ];
+      const targetDirs = [path.join(traineeDir(traineeId), `history ${traineeId}`)];
 
       targetDirs.forEach(dir => {
         if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
@@ -939,15 +945,11 @@ class FitPulseDatabase {
       const latestReport = reports[0];
       const totalWorkouts = reports.reduce((acc, r) => acc + (r.workouts?.length || 0), 0);
 
-      const targetDirs = [
-        path.join(__dirname, 'data', 'trainees', traineeId),
-        path.join(__dirname, 'data', traineeId)
-      ];
+      const targetDirs = [traineeDir(traineeId)];
 
       targetDirs.forEach(dir => {
         fs.mkdirSync(path.join(dir, `history ${traineeId}`), { recursive: true });
         const statsFile = path.join(dir, 'current_stats.json');
-        const statsFileSpaced = path.join(dir, 'current stats.json');
 
         const updated = {
           traineeId,
@@ -983,7 +985,6 @@ class FitPulseDatabase {
         };
 
         fs.writeFileSync(statsFile, JSON.stringify(updated, null, 2), 'utf8');
-        fs.writeFileSync(statsFileSpaced, JSON.stringify(updated, null, 2), 'utf8');
       });
     } catch (err) {
       console.warn('[Database] Error updating trainee stats:', err.message);
@@ -994,8 +995,11 @@ class FitPulseDatabase {
    * Retrieves reports from a specific monthly file inside history {trainee}/
    */
   getMonthlyReports(traineeId, month) {
-    const monthFile = path.join(__dirname, 'data', 'trainees', traineeId, `history ${traineeId}`, `${month}.json`);
-    if (fs.existsSync(monthFile)) {
+    let monthFile = null;
+    try {
+      if (/^\d{4}-\d{2}$/.test(String(month))) monthFile = path.join(traineeDir(traineeId), `history ${traineeId}`, `${month}.json`);
+    } catch (e) {}
+    if (monthFile && fs.existsSync(monthFile)) {
       try {
         return JSON.parse(fs.readFileSync(monthFile, 'utf8'));
       } catch (e) {}
@@ -1016,8 +1020,9 @@ class FitPulseDatabase {
    * Retrieves current_stats.json for a trainee
    */
   getTraineeStats(traineeId) {
-    const statsFile = path.join(__dirname, 'data', 'trainees', traineeId, 'current_stats.json');
-    if (fs.existsSync(statsFile)) {
+    let statsFile = null;
+    try { statsFile = path.join(traineeDir(traineeId), 'current_stats.json'); } catch (e) {}
+    if (statsFile && fs.existsSync(statsFile)) {
       try {
         return JSON.parse(fs.readFileSync(statsFile, 'utf8'));
       } catch (e) {}

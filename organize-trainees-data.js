@@ -208,7 +208,8 @@ trainees.forEach(trainee => {
 });
 
 // Now write each trainee's folder structure
-const targetBases = [TRAINEES_DIR, DATA_DIR];
+// Single location: data/trainees/{traineeId}/ (the only place database.js reads)
+const targetBases = [TRAINEES_DIR];
 
 trainees.forEach(trainee => {
   const traineeReportsSept = allReportsByTraineeAndMonth[trainee.id]['2026-09'];
@@ -259,7 +260,7 @@ trainees.forEach(trainee => {
     updatedAt: new Date().toISOString()
   };
 
-  // Write into both data/trainees/{traineeId}/ and data/{traineeId}/
+  // Write into data/trainees/{traineeId}/
   targetBases.forEach(baseDir => {
     const traineeFolder = path.join(baseDir, trainee.id);
     const historyFolder = path.join(traineeFolder, `history ${trainee.id}`);
@@ -267,9 +268,8 @@ trainees.forEach(trainee => {
     if (!fs.existsSync(traineeFolder)) fs.mkdirSync(traineeFolder, { recursive: true });
     if (!fs.existsSync(historyFolder)) fs.mkdirSync(historyFolder, { recursive: true });
 
-    // 1. current_stats.json and "current stats.json"
+    // 1. current_stats.json
     fs.writeFileSync(path.join(traineeFolder, 'current_stats.json'), JSON.stringify(currentStats, null, 2), 'utf8');
-    fs.writeFileSync(path.join(traineeFolder, 'current stats.json'), JSON.stringify(currentStats, null, 2), 'utf8');
 
     // 2. Monthly files inside history {trainee}/
     const septPayload = {

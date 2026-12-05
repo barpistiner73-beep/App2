@@ -10,7 +10,22 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="CoachMe">
-  <meta name="fitpulse-api-base-url" content="">
+  <meta name="fitpulse-api-base-url" content="https://fitpulse-api-oq3f.onrender.com">
+  <script>
+    // API base URL: Render in production; local server.js (port 3000) in development.
+    (function () {
+      var host = window.location.hostname;
+      var isLocal = host === 'localhost' || host === '127.0.0.1' || host === '[::1]';
+      if (isLocal) {
+        window.FITPULSE_API_BASE_URL = window.location.port === '3000'
+          ? window.location.origin
+          : window.location.protocol + '//' + host + ':3000';
+      } else {
+        var meta = document.querySelector('meta[name="fitpulse-api-base-url"]');
+        window.FITPULSE_API_BASE_URL = (meta && meta.getAttribute('content')) || 'https://fitpulse-api-oq3f.onrender.com';
+      }
+    })();
+  </script>
   <link rel="manifest" href="/manifest.json">
   <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">

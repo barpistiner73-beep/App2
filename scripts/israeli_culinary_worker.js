@@ -21,8 +21,9 @@ const EXPORT_JS_FILE = path.join(DB_DIR, 'israeli_food_data.js');
 
 const API_KEY = "AIzaSyBmZ55Vlmy7pUeY3AV4K1XjbWWvxbAb7hE";
 const PROJECT_ID = "fitnessnutritionapp-ab381";
-const AUTH_EMAIL = process.env.FITPULSE_EMAIL || 'coach.real@fitpulse.com';
-const AUTH_PASSWORD = process.env.FITPULSE_PASSWORD || 'TrainerPass123!';
+// Credentials come only from the environment (never commit passwords).
+const AUTH_EMAIL = process.env.FITPULSE_EMAIL || '';
+const AUTH_PASSWORD = process.env.FITPULSE_PASSWORD || '';
 
 if (!fs.existsSync(DB_DIR)) {
   fs.mkdirSync(DB_DIR, { recursive: true });
@@ -340,6 +341,17 @@ async function runPulse() {
     lastUpdated: state.lastPulseAt
   };
   fs.writeFileSync(INDEX_FILE, JSON.stringify(indexSummary, null, 2), 'utf8');
+
+  // Keep the client module and public/ copy in step with the canonical catalog
+  if (addedThisPulse > 0) {
+    try {
+      const { buildFoodDatabase, syncPublic } = require('./sync-public');
+      buildFoodDatabase();
+      syncPublic();
+    } catch (e) {
+      console.warn('[Worker] Food DB sync notice:', e.message);
+    }
+  }
 
   console.log(`[Pulse #${state.cycle}] Catalog contains ${state.totalItems} verified Israeli food items. (New: ${addedThisPulse})`);
 }

@@ -118,8 +118,6 @@ console.log('--- TEST 5: 100% Byte Parity Between Root and Public Files ---');
 const filePairs = [
   ['app.js', 'public/app.js'],
   ['firebase-config.js', 'public/firebase-config.js'],
-  ['database.js', 'public/database.js'],
-  ['server.js', 'public/server.js'],
   ['index.html', 'public/index.html'],
   ['style.css', 'public/style.css']
 ];

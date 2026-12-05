@@ -66,3 +66,33 @@ restricted to the manager panel.
 
 The Firestore rules are a security prototype. Validate them against the
 project's deployed data and review them before production rollout.
+## Project layout and deployment
+
+- **Frontend (Firebase Hosting):** edit the root files (`index.html`, `app.js`,
+  `data.js`, `firebase-config.js`, `style.css`, `manifest.json`, `sw.js`,
+  `icons/`, `src/`). `public/` is the deployable copy: run `npm run sync` to
+  copy them (and the food database) into `public/`, then deploy Hosting.
+  `npm run check:parity` fails if `public/` has drifted.
+- **Backend API (Render):** root `server.js` + `database.js`, started with
+  `npm start`, listening on `process.env.PORT || 3000`. Every route except
+  `GET /api/health` and `GET /api/foods` needs a Firebase ID token; the browser
+  adds it automatically (see the fetch wrapper at the end of
+  `firebase-config.js`). CORS allows only the two Firebase Hosting domains and
+  `http://localhost:*` / `http://127.0.0.1:*`. Optional env vars:
+  `MANAGER_EMAILS` (comma-separated, verified emails only),
+  `CORS_EXTRA_ORIGINS`, `FIREBASE_CHECK_REVOKED=true` (needs
+  `GOOGLE_APPLICATION_CREDENTIALS`).
+- **API base URL:** production uses `https://fitpulse-api-oq3f.onrender.com`
+  (the `fitpulse-api-base-url` meta tag in `index.html`). On `localhost` /
+  `127.0.0.1` the page calls the local `server.js` on port 3000 instead.
+- **Food database:** `data/israeli_culinary_database/foods_catalog.json` is the
+  single source. `npm run sync` regenerates `israeli_food_data.js` and
+  `index.json` from it and mirrors the folder into `public/`.
+- **Private data:** `data/fitpulse_db.json` and `data/trainees/<id>/` are local
+  runtime data and are gitignored. Each trainee has one stats file,
+  `data/trainees/<id>/current_stats.json`, plus `history <id>/<YYYY-MM>.json`.
+  With no data file the server seeds demo data (`client_1`…`client_4`,
+  `usr_*`), which is what a fresh Render deploy uses.
+- **Checks:** `npm run check:syntax`, `npm test` (tests run on a temporary copy
+  of `data/`, never on the real files). Firestore rules tests:
+  `test/firestore-rules/rules.test.mjs` (needs the emulator, see the file).

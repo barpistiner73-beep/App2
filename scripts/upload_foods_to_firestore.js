@@ -14,8 +14,13 @@ const API_KEY = "AIzaSyBmZ55Vlmy7pUeY3AV4K1XjbWWvxbAb7hE";
 const PROJECT_ID = "fitnessnutritionapp-ab381";
 
 // Auth credentials
-const AUTH_EMAIL = process.env.FITPULSE_EMAIL || 'coach.real@fitpulse.com';
-const AUTH_PASSWORD = process.env.FITPULSE_PASSWORD || 'TrainerPass123!';
+// Credentials come only from the environment (never commit passwords).
+const AUTH_EMAIL = process.env.FITPULSE_EMAIL || '';
+const AUTH_PASSWORD = process.env.FITPULSE_PASSWORD || '';
+if (!AUTH_EMAIL || !AUTH_PASSWORD) {
+  console.error('Set FITPULSE_EMAIL and FITPULSE_PASSWORD before running this script.');
+  process.exit(1);
+}
 
 // Load catalog
 const CATALOG_FILE = path.join(__dirname, '..', 'data', 'israeli_culinary_database', 'foods_catalog.json');

@@ -44,10 +44,9 @@ const FitPulseFirebase = {
   isManagerEmail(email) {
     const lower = String(email || '').trim().toLowerCase();
     if (!lower) return false;
+    // UI hint only. Real manager access is enforced by firestore.rules and the API.
     return lower === 'manager@fitpulse.com' ||
-      lower === 'liorworkout7@gmail.com' ||
-      lower.startsWith('admin@') ||
-      lower.startsWith('manager@');
+      lower === 'liorworkout7@gmail.com';
   },
 
   init() {
@@ -874,8 +873,9 @@ const FitPulseFirebase = {
           email: email,
           role: 'trainee',
           isTrainer: false,
-          status: 'active',
-          approvalStatus: 'approved',
+          // Firestore rules only allow self-created profiles as pending; a manager approves them.
+          status: 'pending_approval',
+          approvalStatus: 'pending',
           createdAt: now
         }, { merge: true });
 
@@ -3843,4 +3843,41 @@ const FitPulseFirebase = {
 // Global export
 if (typeof window !== 'undefined') {
   window.FitPulseFirebase = FitPulseFirebase;
+}
+
+// API routing + auth for every /api/ call.
+// - Relative '/api/...' calls go to the API base URL (Render in production,
+//   same origin / localhost:3000 in local development).
+// - The signed-in user's Firebase ID token is attached, because the API
+//   requires it on every route except /api/health and GET /api/foods.
+if (typeof window !== 'undefined' && typeof window.fetch === 'function' && !window.__fitpulseApiFetch) {
+  window.__fitpulseApiFetch = true;
+  const nativeFetch = window.fetch.bind(window);
+  window.fetch = async function (input, init = {}) {
+    const rawUrl = typeof input === 'string' ? input : (input && input.url) || '';
+    let target = null;
+    try {
+      const base = FitPulseFirebase.resolveApiBaseUrl();
+      const parsed = new URL(rawUrl, window.location.origin);
+      const apiOrigin = base ? new URL(base, window.location.origin).origin : window.location.origin;
+      if (parsed.pathname.startsWith('/api/') && (parsed.origin === window.location.origin || parsed.origin === apiOrigin)) {
+        target = FitPulseFirebase.apiUrl(parsed.pathname + parsed.search);
+      }
+    } catch (e) { /* not a URL we handle */ }
+    if (!target) return nativeFetch(input, init);
+
+    const headers = new Headers(init.headers || (input instanceof Request ? input.headers : undefined));
+    if (!headers.has('Authorization')) {
+      const token = await FitPulseFirebase.getIdToken().catch(() => null);
+      if (token) headers.set('Authorization', `Bearer ${token}`);
+    }
+    const options = { ...init, headers };
+    if (input instanceof Request) {
+      if (!options.method) options.method = input.method;
+      if (options.body === undefined && !['GET', 'HEAD'].includes(String(options.method).toUpperCase())) {
+        options.body = await input.clone().text();
+      }
+    }
+    return nativeFetch(target, options);
+  };
 }

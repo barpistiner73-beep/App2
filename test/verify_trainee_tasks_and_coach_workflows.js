@@ -118,7 +118,8 @@ console.log('✅ Worker 3 Coach editing targets and plans verified successfully!
 
 // 4. Parity Verification between root and public/*
 console.log('4. Verifying 100% Mirror Parity across all root and public/* files...');
-const filesToVerify = ['app.js', 'firebase-config.js', 'database.js', 'server.js', 'index.html', 'style.css'];
+// server.js / database.js are backend-only and must not be mirrored into public/
+const filesToVerify = ['app.js', 'firebase-config.js', 'index.html', 'style.css'];
 filesToVerify.forEach(filename => {
   const rootFile = fs.readFileSync(path.join(__dirname, '..', filename), 'utf8');
   const pubFile = fs.readFileSync(path.join(__dirname, '..', 'public', filename), 'utf8');
